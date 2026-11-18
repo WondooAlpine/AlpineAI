@@ -145,7 +145,7 @@ def get_secret(key: str, default: str = "") -> str:
     return os.environ.get(key, default)
 
 BOOKING_WEBHOOK_URL = get_secret("BOOKING_WEBHOOK_URL", "https://script.google.com/macros/s/YOUR_APPS_SCRIPT_DEPLOYMENT_ID/exec")
-AGENCY_WHATSAPP_NUMBER = get_secret("AGENCY_WHATSAPP_NUMBER", "919477123441")
+AGENCY_WHATSAPP_NUMBER = get_secret("AGENCY_WHATSAPP_NUMBER", "919800000000")
 UPI_VPA = get_secret("UPI_VPA", "wondooexpeditions@oksbi")
 UPI_PAYEE_NAME = get_secret("UPI_PAYEE_NAME", "Wondoo Alpine Studio")
 RAZORPAY_KEY_ID = get_secret("RAZORPAY_KEY_ID", "rzp_test_1DP5mmOlF5G5ag")
@@ -2205,28 +2205,133 @@ else:
             st.session_state.selected_stays = {}
 
         for night_idx, n_info in nights_data.items():
-            st.markdown(f"**Night {night_idx} in {n_info['town']}**")
+            st.markdown(f"### Night {night_idx} — {n_info['town']}")
             available_stays = n_info["stays"]
             
             if available_stays:
-                stay_labels = [f"{s['stay_name']} (₹{s['price_bracket']}/{s['pricing_type'].lower()})" for s in available_stays]
+                cards_html = """
+                <style>
+                body { margin: 0; padding: 4px; background: transparent; font-family: 'Plus Jakarta Sans', sans-serif; }
+                .stay-carousel-container {
+                    display: flex;
+                    flex-direction: row;
+                    flex-wrap: nowrap;
+                    overflow-x: auto;
+                    gap: 16px;
+                    padding: 6px 4px 14px 4px;
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+                .stay-carousel-container::-webkit-scrollbar {
+                    height: 6px;
+                }
+                .stay-carousel-container::-webkit-scrollbar-thumb {
+                    background: rgba(36, 78, 55, 0.25);
+                    border-radius: 9999px;
+                }
+                .stay-card-item {
+                    flex: 0 0 240px;
+                    width: 240px;
+                    min-width: 240px;
+                    background: #FFFFFF;
+                    border: 1.5px solid rgba(26, 56, 40, 0.12);
+                    border-radius: 18px;
+                    overflow: hidden;
+                    box-shadow: 0 4px 16px rgba(26, 56, 40, 0.06);
+                    display: flex;
+                    flex-direction: column;
+                }
+                .stay-card-img {
+                    width: 100%;
+                    height: 130px;
+                    object-fit: cover;
+                }
+                .stay-card-body {
+                    padding: 12px;
+                    display: flex;
+                    flex-direction: column;
+                    justify-content: space-between;
+                    flex: 1;
+                }
+                .stay-card-title {
+                    font-family: 'Playfair Display', serif;
+                    font-size: 14.5px;
+                    font-weight: 700;
+                    color: #1A3828;
+                    margin-bottom: 4px;
+                    line-height: 1.25;
+                }
+                .stay-card-meta {
+                    font-size: 11px;
+                    color: #557461;
+                    font-weight: 600;
+                    margin-bottom: 6px;
+                }
+                .stay-card-price {
+                    font-size: 12.5px;
+                    font-weight: 800;
+                    color: #244E37;
+                }
+                </style>
+                <div class="stay-carousel-container">
+                """
                 
-                current_selection = st.session_state.selected_stays.get(night_idx, available_stays[0])
-                curr_label_idx = 0
+                for s in available_stays:
+                    s_name = s.get('stay_name', 'Boutique Lodge')
+                    s_img = sanitize_image_url(s.get('image'), fallback_url=DEFAULT_CARD_IMG)
+                    s_alt = s.get('altitude', 'Scenic Elevation')
+                    s_type = s.get('property_type', 'Homestay')
+                    s_rate = s.get('rating', '4.8 ★')
+                    s_price = s.get('price_bracket', '2000')
+                    s_ptype = s.get('pricing_type', 'Per Head')
+                    
+                    cards_html += f"""
+                    <div class="stay-card-item">
+                        <img src="{s_img}" class="stay-card-img" alt="{s_name}" />
+                        <div class="stay-card-body">
+                            <div>
+                                <div class="stay-card-title">{s_name}</div>
+                                <div class="stay-card-meta">{s_type} • {s_alt} • {s_rate}</div>
+                            </div>
+                            <div class="stay-card-price">₹{s_price} <span style="font-size:10px; font-weight:500; color:#557461;">/ {s_ptype.lower()}</span></div>
+                        </div>
+                    </div>
+                    """
+                cards_html += '</div>'
+                
+                # Render clean isolated HTML component
+                components.html(cards_html, height=240, scrolling=False)
+
+                # Selection dropdown below the carousel
+                stay_names = [s['stay_name'] for s in available_stays]
+                current_selected = st.session_state.selected_stays.get(night_idx, available_stays[0])
+                curr_idx = 0
                 for idx, s in enumerate(available_stays):
-                    if s["stay_name"] == current_selection.get("stay_name"):
-                        curr_label_idx = idx
+                    if s['stay_name'] == current_selected.get('stay_name'):
+                        curr_idx = idx
                         break
 
-                chosen_stay_label = st.radio(
-                    f"Choose accommodation for Night {night_idx}",
-                    stay_labels,
-                    index=curr_label_idx,
-                    key=f"stay_radio_night_{night_idx}"
+                chosen_name = st.selectbox(
+                    f"Select stay for Night {night_idx} in {n_info['town']}",
+                    stay_names,
+                    index=curr_idx,
+                    key=f"stay_select_night_{night_idx}"
                 )
+
+                for s in available_stays:
+                    if s['stay_name'] == chosen_name:
+                        st.session_state.selected_stays[night_idx] = s
+                        break
                 
-                selected_idx = stay_labels.index(chosen_stay_label)
-                st.session_state.selected_stays[night_idx] = available_stays[selected_idx]
+                active_stay = st.session_state.selected_stays.get(night_idx, available_stays[0])
+                with st.expander(f"ℹ️ About {active_stay['stay_name']} & Amenities"):
+                    st.markdown(f"""
+                    * **Property Category**: {active_stay.get('property_type', 'Boutique Lodge')}
+                    * **Altitude / Location**: {active_stay.get('altitude', 'Scenic Lookout')} ({n_info['town']})
+                    * **Guest Rating**: {active_stay.get('rating', '4.8 ★')}
+                    * **Tariff Structure**: ₹{active_stay.get('price_bracket', '2000')} ({active_stay.get('pricing_type', 'Per Head')})
+                    * **Inclusions**: Verified mountain-facing rooms, organic home-cooked meals, bonfire & local guide coordination.
+                    """)
             else:
                 st.info(f"No specific catalog listings matched '{n_info['town']}'. Default standard stay applied.")
 
