@@ -1,6 +1,6 @@
 # ===========================================================================
 # WONDOO ALPINE STUDIO - PRIMARY APPLICATION SCRIPT
-# Version: v1.20-STABLE-TYPING-CURSOR-EMBEDDED
+# Version: v1.22-STABLE-SINGLE-AUTO-PROMO-BANNER
 # ===========================================================================
 
 import os
@@ -110,6 +110,9 @@ if "selected_destination" not in st.session_state:
 if "explore_category" not in st.session_state:
     st.session_state.explore_category = "All"
 
+if "selected_promo_badge" not in st.session_state:
+    st.session_state.selected_promo_badge = None
+
 if "selected_cab" not in st.session_state:
     st.session_state.selected_cab = "Include Dedicated Cab (Innova/Scorpio)"
 
@@ -167,6 +170,8 @@ def sanitize_image_url(url: str, fallback_url: str = DEFAULT_CARD_IMG) -> str:
     if not url or not isinstance(url, str):
         return fallback_url
     url = url.strip()
+    if url.startswith("data:"):
+        return url
     if not url.startswith("http"):
         return fallback_url
 
@@ -222,6 +227,39 @@ AI_ICON_SRC = get_image_base64("icon_ai.png", fallback_url="https://img.icons8.c
 ROUTE_ICON_SRC = get_image_base64("icon_route.png", fallback_url="https://img.icons8.com/fluency/96/map-pin.png")
 BUDGET_ICON_SRC = get_image_base64("icon_budget.png", fallback_url="https://img.icons8.com/fluency/96/wallet.png")
 GUIDE_ICON_SRC = get_image_base64("icon_guide.png", fallback_url="https://img.icons8.com/fluency/96/open-book.png")
+
+PROMO_BANNERS = [
+    {
+        "badge": "EARLY BIRD OFFER",
+        "title": "Silk Route & Kanchenjunga Season Pass",
+        "subtitle": "Lock your 25% advance token early and enjoy complimentary high-altitude permit coordination.",
+        "cta": "View Early Bird Offers",
+        "image": get_image_base64(
+            "promo_early_bird.png",
+            fallback_url="https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1400&q=80",
+        ),
+    },
+    {
+        "badge": "WEEKEND ESCAPE",
+        "title": "Darjeeling & Kalimpong Misty Retreats",
+        "subtitle": "Curated heritage tea-estate & colonial view stays with private hill transit.",
+        "cta": "Explore Weekend Escapes",
+        "image": get_image_base64(
+            "promo_weekend.png",
+            fallback_url="https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1400&q=80",
+        ),
+    },
+    {
+        "badge": "GROUP & FAMILY SPECIAL",
+        "title": "All-Inclusive Group & Family Expeditions",
+        "subtitle": "Spacious 4x4 hill vehicles, verified homestays, and transparent per-head fares.",
+        "cta": "Browse Group Specials",
+        "image": get_image_base64(
+            "promo_group.png",
+            fallback_url="https://images.unsplash.com/photo-1605649487212-47bdab064df7?auto=format&fit=crop&w=1400&q=80",
+        ),
+    },
+]
 
 # ---------------------------------------------------------------------------
 # RESILIENT DUAL-ENGINE AI STREAMER (GEMINI -> OPENROUTER FALLBACK)
@@ -361,7 +399,7 @@ def get_coords_for_place(place_name: str, fallback=(27.0410, 88.2663)):
 @st.cache_data(ttl=600)
 def fetch_live_weather(lat: float, lon: float) -> dict:
     try:
-        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code"
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}¤t=temperature_2m,weather_code"
         res = requests.get(url, timeout=4).json()
         current = res.get("current", {})
         temp = current.get("temperature_2m", "--")
@@ -544,7 +582,8 @@ DEFAULT_FALLBACK_PACKAGES = [
         "stay_type": "Authentic Mountain View Homestays",
         "transit": "Dedicated Bolero / Scorpio 4x4",
         "meals": "AP (All Meals)",
-        "features": ["Zuluk & Nathang loops", "Inner Line Permits Included", "Home-cooked meals", "Siliguri/NJP transit"]
+        "features": ["Zuluk & Nathang loops", "Inner Line Permits Included", "Home-cooked meals", "Siliguri/NJP transit"],
+        "type_badges": ["EARLY BIRD OFFER", "GROUP & FAMILY SPECIAL"]
     },
     {
         "title": "Darjeeling & Kalimpong Alpine Retreat",
@@ -553,7 +592,8 @@ DEFAULT_FALLBACK_PACKAGES = [
         "stay_type": "Heritage Tea Estate + Boutique View Lodge",
         "transit": "Dedicated Innova / Scorpio",
         "meals": "MAP (Breakfast + Dinner)",
-        "features": ["Private pickup from IXB", "Curated view rooms", "Tiger Hill sunrise passes arranged"]
+        "features": ["Private pickup from IXB", "Curated view rooms", "Tiger Hill sunrise passes arranged"],
+        "type_badges": ["WEEKEND ESCAPE", "GROUP & FAMILY SPECIAL"]
     }
 ]
 
@@ -611,12 +651,77 @@ def load_itineraries_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
 
     return DEFAULT_FALLBACK_ITINERARIES
 
+@st.cache_data(ttl=0, show_spinner=False)
+def load_packages_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
+    """Loads packages from the Google Sheet `Packages` tab and parses pipe-separated `type` badges."""
+    resolved_id = CATALOG_SHEET_ID or sheet_id
+    import time
+    cache_buster = int(time.time())
+    candidate_urls = [
+        f"https://docs.google.com/spreadsheets/d/{resolved_id}/gviz/tq?tqx=out:csv&sheet=Packages&cb={cache_buster}",
+        f"https://docs.google.com/spreadsheets/d/{resolved_id}/gviz/tq?tqx=out:csv&sheet=Itineraries&cb={cache_buster}",
+    ]
+
+    for url in candidate_urls:
+        try:
+            resp = requests.get(url, timeout=5)
+            if resp.status_code == 200 and resp.text:
+                df = pd.read_csv(StringIO(resp.text))
+                df.columns = [str(col).strip().lower().replace(" ", "_") for col in df.columns]
+
+                if "title" in df.columns:
+                    packages = []
+                    for _, row in df.iterrows():
+                        title = str(row.get("title", "")).strip()
+                        if not title or title.lower() == "nan":
+                            continue
+
+                        raw_type = str(row.get("type", "")).strip()
+                        badge_types = [
+                            t.strip().upper()
+                            for t in raw_type.split("|")
+                            if t.strip() and t.strip().lower() != "nan"
+                        ]
+
+                        raw_features = str(row.get("features", row.get("highlights", ""))).strip()
+                        features_list = [
+                            f.strip()
+                            for f in raw_features.split(";")
+                            if f.strip() and f.lower() != "nan"
+                        ]
+
+                        raw_price = str(row.get("price_per_head", row.get("price", "₹12,999"))).strip()
+                        if not raw_price or raw_price.lower() == "nan":
+                            raw_price = "₹12,999"
+                        elif not raw_price.startswith("₹"):
+                            raw_price = f"₹{raw_price}"
+
+                        packages.append({
+                            "title": title,
+                            "duration": str(row.get("duration", "4 Days • 3 Nights")).strip(),
+                            "price_per_head": raw_price,
+                            "stay_type": str(row.get("stay_type", "Curated Mountain Stays")).strip(),
+                            "transit": str(row.get("transit", "Dedicated Hill Vehicle")).strip(),
+                            "meals": str(row.get("meals", "MAP (Breakfast + Dinner)")).strip(),
+                            "features": features_list or ["Verified Hill Stays", "Dedicated Local Transit"],
+                            "type_badges": badge_types,
+                        })
+                    if packages:
+                        return packages
+        except Exception:
+            continue
+
+    return DEFAULT_FALLBACK_PACKAGES
+
 # Pre-load instantly into session state for zero-wait UI response
 if "cached_live_itineraries" not in st.session_state:
     st.session_state.cached_live_itineraries = load_itineraries_from_sheet(CATALOG_SHEET_ID)
 
+if "cached_live_packages" not in st.session_state:
+    st.session_state.cached_live_packages = load_packages_from_sheet(CATALOG_SHEET_ID)
+
 LIVE_ITINERARIES = st.session_state.cached_live_itineraries
-LIVE_PACKAGES = DEFAULT_FALLBACK_PACKAGES
+LIVE_PACKAGES = st.session_state.cached_live_packages
 
 def get_highlights_for_title(title: str) -> List[str]:
     """Dynamically looks up highlights for a given itinerary title without mutating Pydantic models."""
@@ -1048,6 +1153,14 @@ document.getElementById('rzp-button').onclick = function(e){
 # ---------------------------------------------------------------------------
 # GLOBAL ACTION & PAYMENT REDIRECT LISTENER
 # ---------------------------------------------------------------------------
+if "promo" in st.query_params:
+    promo_val = urllib.parse.unquote(str(st.query_params["promo"])).strip().upper()
+    st.query_params.clear()
+    if promo_val:
+        st.session_state.selected_promo_badge = promo_val
+        st.session_state.active_view = "budget_plan"
+        st.rerun()
+
 if "action" in st.query_params:
     act = st.query_params["action"]
     st.query_params.clear()
@@ -1061,6 +1174,7 @@ if "action" in st.query_params:
         st.session_state.active_view = "smart_route"
         st.rerun()
     elif act == "budget":
+        st.session_state.selected_promo_badge = None
         st.session_state.active_view = "budget_plan"
         st.rerun()
     elif act == "userspace":
@@ -1440,6 +1554,106 @@ div[data-testid="stForm"] button:hover {
   animation: cursor-blink 0.8s infinite !important;
 }
 
+/* SINGLE-BANNER AUTO-ROTATING CAROUSEL */
+.promo-single-stage {
+  position: relative !important;
+  width: 100% !important;
+  min-height: 200px !important;
+  border-radius: 24px !important;
+  overflow: hidden !important;
+  margin-top: 6px !important;
+  margin-bottom: 18px !important;
+  border: 1.5px solid rgba(26, 56, 40, 0.14) !important;
+  box-shadow: 0 8px 24px rgba(26, 56, 40, 0.08) !important;
+}
+
+.promo-banner-slide {
+  display: none !important;
+  width: 100% !important;
+  min-height: 200px !important;
+  background-size: cover !important;
+  background-position: center !important;
+  padding: 26px 32px !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  animation: promoFadeIn 0.45s ease !important;
+}
+
+.promo-banner-slide.active {
+  display: flex !important;
+}
+
+@keyframes promoFadeIn {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.promo-banner-content {
+  max-width: 620px !important;
+  color: #FFFFFF !important;
+}
+
+.promo-banner-badge {
+  display: inline-block !important;
+  background: #244E37 !important;
+  color: #E2EDE4 !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.8px !important;
+  text-transform: uppercase !important;
+  padding: 4px 11px !important;
+  border-radius: 9999px !important;
+  margin-bottom: 8px !important;
+}
+
+.promo-banner-title {
+  font-family: 'Playfair Display', Georgia, serif !important;
+  font-size: 1.65rem !important;
+  font-weight: 700 !important;
+  line-height: 1.18 !important;
+  color: #FFFFFF !important;
+  margin-bottom: 6px !important;
+}
+
+.promo-banner-sub {
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  color: #EBF3EC !important;
+  font-weight: 500 !important;
+}
+
+.promo-banner-pill-cta {
+  flex-shrink: 0 !important;
+  background: #244E37 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
+  border-radius: 9999px !important;
+  padding: 10px 18px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.promo-banner-slide:hover .promo-banner-pill-cta {
+  background: #1A3828 !important;
+}
+
+@media (max-width: 768px) {
+  .promo-banner-slide.active {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    padding: 20px !important;
+  }
+  .promo-banner-title {
+    font-size: 1.3rem !important;
+  }
+}
+
 /* QUICK ACTION TILES */
 .quick-action-grid-wrap {
   display: grid !important;
@@ -1608,6 +1822,27 @@ div[data-testid="stRadio"] label div {
   font-family: 'Plus Jakarta Sans', sans-serif !important;
   font-weight: 700 !important;
   font-size: 14px !important;
+}
+/* --- HIGH-CONTRAST CHAT MESSAGES ON ALPINE AI CONCIERGE --- */
+[data-testid="stChatMessage"] {
+  background-color: #FFFFFF !important;
+  border: 1.5px solid rgba(26, 56, 40, 0.12) !important;
+  border-radius: 20px !important;
+  padding: 16px 20px !important;
+  margin-bottom: 14px !important;
+  box-shadow: 0 4px 16px rgba(26, 56, 40, 0.05) !important;
+}
+
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"],
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] *,
+[data-testid="stChatMessage"] p,
+[data-testid="stChatMessage"] span,
+[data-testid="stChatMessage"] div,
+[data-testid="stChatMessage"] li,
+[data-testid="stChatMessage"] strong,
+[data-testid="stChatMessage"] em {
+  color: #1A3828 !important;
+  opacity: 1 !important;
 }
 </style>""",
     unsafe_allow_html=True,
@@ -1849,28 +2084,56 @@ elif st.session_state.get("active_view") == "smart_route" and not st.session_sta
                     st.session_state.active_view = "home"
                     st.rerun()
 
-# VIEW: BUDGET PLAN CATALOG
+# VIEW: BUDGET PLAN CATALOG (SUPPORTS PROMO BADGE FILTERING FROM `type` COLUMN)
 elif st.session_state.get("active_view") == "budget_plan" and not st.session_state.get("itinerary_data"):
-    col_back, _ = st.columns([1.5, 4.5])
+    active_badge = st.session_state.get("selected_promo_badge")
+
+    col_back, col_filter_reset, _ = st.columns([1.5, 2.2, 2.3])
     with col_back:
         if st.button("← Back to Discover", key="back_from_bp", use_container_width=True):
+            st.session_state.selected_promo_badge = None
             st.session_state.active_view = "home"
             st.rerun()
+    with col_filter_reset:
+        if active_badge:
+            if st.button(f"✕ Show All ({active_badge})", key="clear_promo_badge_filter", use_container_width=True):
+                st.session_state.selected_promo_badge = None
+                st.rerun()
+
+    if active_badge:
+        filtered_packages = [
+            pkg for pkg in LIVE_PACKAGES
+            if active_badge in [t.upper() for t in pkg.get("type_badges", [])]
+        ]
+        header_title = f"{active_badge.title()} Packages"
+        header_sub = f"Showing curated packages matching '{active_badge}' from your catalog."
+    else:
+        filtered_packages = LIVE_PACKAGES
+        header_title = "Fixed Budget Packages"
+        header_sub = "Direct transparent quotes including dedicated transport, meals, and stays."
 
     st.markdown(
-        """<div style="margin: 10px 0 20px 0;">
-<div style="font-family:'Playfair Display', serif; font-size: 2.1rem; font-weight:700; color:#1A3828; margin-bottom:4px;">Fixed Budget Packages</div>
-<div style="font-size:14px; color:#557461;">Direct transparent quotes including dedicated transport, meals, and stays.</div>
+        f"""<div style="margin: 10px 0 20px 0;">
+<div style="font-family:'Playfair Display', serif; font-size: 2.1rem; font-weight:700; color:#1A3828; margin-bottom:4px;">{header_title}</div>
+<div style="font-size:14px; color:#557461;">{header_sub}</div>
 </div>""",
         unsafe_allow_html=True
     )
 
-    pkg_cols = st.columns(2, gap="medium")
-    for idx, pkg in enumerate(LIVE_PACKAGES):
-        with pkg_cols[idx % 2]:
-            features_li = "".join([f"<li style='margin-bottom:5px;'>✔ {f}</li>" for f in pkg.get("features", [])])
-            st.markdown(
-                f"""<div style="background:#FFFFFF; border:1.5px solid rgba(26,56,40,0.08); border-radius:20px; padding:18px; margin-bottom:14px;">
+    if not filtered_packages:
+        st.info(f"No packages currently have '{active_badge}' in their `type` column.")
+    else:
+        pkg_cols = st.columns(2, gap="medium")
+        for idx, pkg in enumerate(filtered_packages):
+            with pkg_cols[idx % 2]:
+                badges_html = "".join([
+                    f"<span style='display:inline-block; background:#EBF3EC; color:#244E37; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:9999px; margin-right:6px; margin-bottom:8px;'>✦ {tag}</span>"
+                    for tag in pkg.get("type_badges", [])
+                ])
+                features_li = "".join([f"<li style='margin-bottom:5px;'>✔ {f}</li>" for f in pkg.get("features", [])])
+                st.markdown(
+                    f"""<div style="background:#FFFFFF; border:1.5px solid rgba(26,56,40,0.08); border-radius:20px; padding:18px; margin-bottom:14px;">
+  <div>{badges_html}</div>
   <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
     <div>
       <div style="font-family:'Playfair Display', serif; font-size:18px; font-weight:700; color:#1A3828;">{pkg['title']}</div>
@@ -1884,13 +2147,13 @@ elif st.session_state.get("active_view") == "budget_plan" and not st.session_sta
   <div style="font-size:12px; color:#314B3B; margin-bottom:12px;">🏡 {pkg['stay_type']} • 🚗 {pkg['transit']}</div>
   <ul style="list-style:none; padding-left:0; margin:0 0 14px 0; font-size:13px; color:#314B3B;">{features_li}</ul>
 </div>""",
-                unsafe_allow_html=True
-            )
-            wa_pkg_text = urllib.parse.quote(f"Hi Wondoo Team, I would like to reserve '{pkg['title']}' ({pkg['duration']}).")
-            st.markdown(
-                f'<a href="https://api.whatsapp.com/send?phone={AGENCY_WHATSAPP_NUMBER}&text={wa_pkg_text}" target="_blank" style="display:block; text-align:center; background:#244E37; color:#FFFFFF; font-size:13px; font-weight:700; padding:10px; border-radius:9999px; text-decoration:none; margin-top:-6px; margin-bottom:18px;">💬 Inquire via WhatsApp</a>',
-                unsafe_allow_html=True
-            )
+                    unsafe_allow_html=True
+                )
+                wa_pkg_text = urllib.parse.quote(f"Hi Wondoo Team, I would like to reserve '{pkg['title']}' ({pkg['duration']}).")
+                st.markdown(
+                    f'<a href="https://api.whatsapp.com/send?phone={AGENCY_WHATSAPP_NUMBER}&text={wa_pkg_text}" target="_blank" style="display:block; text-align:center; background:#244E37; color:#FFFFFF; font-size:13px; font-weight:700; padding:10px; border-radius:9999px; text-decoration:none; margin-top:-6px; margin-bottom:18px;">💬 Inquire via WhatsApp</a>',
+                    unsafe_allow_html=True
+                )
 
 # VIEW 1: DEDICATED AI CONCIERGE CHAT PAGE
 elif st.session_state.get("active_view") == "ai_concierge" and not st.session_state.get("itinerary_data"):
@@ -1944,6 +2207,11 @@ elif not st.session_state.get("itinerary_data"):
         home_query = st.text_input("home_search_bar_input", placeholder="", label_visibility="collapsed")
         submitted = st.form_submit_button("➔")
 
+    if submitted and home_query and home_query.strip():
+        st.session_state.messages.append({"role": "user", "content": home_query.strip()})
+        st.session_state.active_view = "ai_concierge"
+        st.rerun()
+
     # Animated typing & omitting cursor effect overlay script
     typing_cursor_html = """
     <script>
@@ -1966,6 +2234,20 @@ elif not st.session_state.get("itinerary_data"):
                 return;
             }
             
+            const inputEl = container.querySelector("input[aria-label='home_search_bar_input']");
+            const submitBtn = container.querySelector("button");
+
+            if (inputEl && !inputEl.dataset.enterBound) {
+                inputEl.dataset.enterBound = "true";
+                inputEl.addEventListener("keydown", function(e) {
+                    if (e.key === "Enter" && inputEl.value.trim().length > 0) {
+                        setTimeout(function() {
+                            if (submitBtn) submitBtn.click();
+                        }, 10);
+                    }
+                });
+            }
+
             if (window.parent.document.getElementById("alpine-typing-overlay")) return;
             
             const overlay = window.parent.document.createElement("div");
@@ -1981,8 +2263,6 @@ elif not st.session_state.get("itinerary_data"):
             overlay.appendChild(textSpan);
             overlay.appendChild(cursorSpan);
             container.appendChild(overlay);
-            
-            const inputEl = container.querySelector("input[aria-label='home_search_bar_input']");
             
             function typeLoop() {
                 if (!textSpan || !inputEl) return;
@@ -2066,6 +2346,65 @@ elif not st.session_state.get("itinerary_data"):
       </div>
     </div>
     """, unsafe_allow_html=True)
+
+    # ---------------------------------------------------------------------------
+    # SINGLE AUTO-ROTATING PROMO BANNER (CLICKABLE DIRECTLY ON BANNER)
+    # ---------------------------------------------------------------------------
+    slides_html = ""
+    for p_idx, b in enumerate(PROMO_BANNERS):
+        b_img = sanitize_image_url(b.get("image"), fallback_url=DEFAULT_CARD_IMG)
+        encoded_badge = urllib.parse.quote(b["badge"].strip().upper())
+        active_cls = " active" if p_idx == 0 else ""
+        slides_html += (
+            f'<a href="?promo={encoded_badge}" target="_self" class="promo-banner-slide{active_cls}" '
+            f'style="background-image: linear-gradient(90deg, rgba(26,56,40,0.90) 0%, rgba(26,56,40,0.58) 60%, rgba(26,56,40,0.25) 100%), url(\'{b_img}\');">'
+            f'<div class="promo-banner-content">'
+            f'<span class="promo-banner-badge">{b["badge"]}</span>'
+            f'<div class="promo-banner-title">{b["title"]}</div>'
+            f'<div class="promo-banner-sub">{b["subtitle"]}</div>'
+            f'</div>'
+            f'<span class="promo-banner-pill-cta">✦ {b["cta"]} ➔</span>'
+            f'</a>'
+        )
+
+    st.markdown(
+        f'<div id="wondoo-promo-stage" class="promo-single-stage">{slides_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+    promo_rotator_js = """
+    <script>
+    (function() {
+        function startPromoRotator() {
+            const stage = window.parent.document.getElementById("wondoo-promo-stage");
+            if (!stage) {
+                setTimeout(startPromoRotator, 250);
+                return;
+            }
+            if (stage.dataset.rotatorInit === "true") return;
+            stage.dataset.rotatorInit = "true";
+
+            const slides = stage.querySelectorAll(".promo-banner-slide");
+            if (slides.length <= 1) return;
+
+            let current = 0;
+            let paused = false;
+
+            stage.addEventListener("mouseenter", function() { paused = true; });
+            stage.addEventListener("mouseleave", function() { paused = false; });
+
+            setInterval(function() {
+                if (paused) return;
+                slides[current].classList.remove("active");
+                current = (current + 1) % slides.length;
+                slides[current].classList.add("active");
+            }, 4200);
+        }
+        setTimeout(startPromoRotator, 300);
+    })();
+    </script>
+    """
+    components.html(promo_rotator_js, height=0)
 
     st.markdown("### Inspiring Destinations")
     dest_cols = st.columns(3, gap="medium")
@@ -2326,11 +2665,11 @@ else:
                 active_stay = st.session_state.selected_stays.get(night_idx, available_stays[0])
                 with st.expander(f"ℹ️ About {active_stay['stay_name']} & Amenities"):
                     st.markdown(f"""
-                    * **Property Category**: {active_stay.get('property_type', 'Boutique Lodge')}
-                    * **Altitude / Location**: {active_stay.get('altitude', 'Scenic Lookout')} ({n_info['town']})
-                    * **Guest Rating**: {active_stay.get('rating', '4.8 ★')}
-                    * **Tariff Structure**: ₹{active_stay.get('price_bracket', '2000')} ({active_stay.get('pricing_type', 'Per Head')})
-                    * **Inclusions**: Verified mountain-facing rooms, organic home-cooked meals, bonfire & local guide coordination.
+- **Property Category**: {active_stay.get('property_type', 'Boutique Lodge')}
+- **Altitude / Location**: {active_stay.get('altitude', 'Scenic Lookout')} ({n_info['town']})
+- **Guest Rating**: {active_stay.get('rating', '4.8 ★')}
+- **Tariff Structure**: ₹{active_stay.get('price_bracket', '2000')} ({active_stay.get('pricing_type', 'Per Head')})
+- **Inclusions**: Verified mountain-facing rooms, organic home-cooked meals, bonfire & local guide coordination.
                     """)
             else:
                 st.info(f"No specific catalog listings matched '{n_info['town']}'. Default standard stay applied.")
