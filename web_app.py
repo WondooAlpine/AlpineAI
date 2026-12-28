@@ -1,6 +1,6 @@
 # ===========================================================================
 # WONDOO ALPINE STUDIO - PRIMARY APPLICATION SCRIPT
-# Version: v1.22-STABLE-SINGLE-AUTO-PROMO-BANNER
+# Version: v1.27-STABLE-VERTICAL-ROUTE-TIMELINE
 # ===========================================================================
 
 import os
@@ -60,6 +60,9 @@ if "active_view" not in st.session_state:
 
 if "itin_tab" not in st.session_state:
     st.session_state.itin_tab = "Itinerary"
+
+if "day_extras_cache" not in st.session_state:
+    st.session_state.day_extras_cache = {}
 
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -734,54 +737,127 @@ def get_highlights_for_title(title: str) -> List[str]:
             return itin.get("highlights", [])
     return ["Scenic Lookout", "Mountain Pass", "Local Culture"]
 
+def get_cover_image_for_title(title: str) -> str:
+    """Fetches cover image from LIVE_ITINERARIES for a given tour title."""
+    norm = title.lower().strip()
+    for itin in LIVE_ITINERARIES:
+        if itin["title"].lower().strip() == norm:
+            return sanitize_image_url(itin.get("image"), fallback_url=DEFAULT_CARD_IMG)
+    for itin in LIVE_ITINERARIES:
+        if norm in itin["title"].lower() or itin["title"].lower() in norm:
+            return sanitize_image_url(itin.get("image"), fallback_url=DEFAULT_CARD_IMG)
+    return DEFAULT_CARD_IMG
+
+def get_elevation_for_title(title: str) -> str:
+    """Dynamically looks up elevation from LIVE_ITINERARIES without mutating Pydantic models."""
+    norm = title.lower().strip()
+    for itin in LIVE_ITINERARIES:
+        if itin["title"].lower().strip() == norm:
+            return str(itin.get("elevation", "Scenic Elevation")).strip()
+    for itin in LIVE_ITINERARIES:
+        if norm in itin["title"].lower() or itin["title"].lower() in norm:
+            return str(itin.get("elevation", "Scenic Elevation")).strip()
+    return "Scenic Elevation"
+
 def get_or_generate_itinerary(itin_dict: dict, requested_days: int = None) -> TourItinerary:
-    """Builds TourItinerary from sheet data, parsing predefined_plan_json if available, or generating structured days."""
-    predefined_json = itin_dict.get('predefined_plan_json')
+    """Builds TourItinerary from sheet data, preserving predefined_plan_json days & extra fields."""
+    title_key = str(itin_dict.get("title", "Expedition")).strip()
+    predefined_json = itin_dict.get("predefined_plan_json")
+
     if predefined_json and pd.notna(predefined_json):
         try:
             if isinstance(predefined_json, str) and predefined_json.strip():
                 data_dict = json.loads(predefined_json.strip())
                 if isinstance(data_dict, dict) and "days" in data_dict:
+                    extras_by_day = {}
+                    for idx, d_item in enumerate(data_dict["days"], start=1):
+                        d_num = int(d_item.get("day_number", idx))
+                        extras_by_day[d_num] = {
+                            "narrative": d_item.get("narrative") or d_item.get("story") or "",
+                            "morning": d_item.get("morning") or "",
+                            "midday": d_item.get("midday") or "",
+                            "evening": d_item.get("evening") or "",
+                            "image": sanitize_image_url(
+                                d_item.get("image") or itin_dict.get("image"),
+                                fallback_url=DEFAULT_CARD_IMG,
+                            ),
+                        }
+                    st.session_state.day_extras_cache[title_key] = extras_by_day
+
                     return TourItinerary(
-                        tour_title=itin_dict.get('title', data_dict.get('tour_title', 'Expedition')),
-                        duration=itin_dict.get('duration', data_dict.get('duration', '4 Days')),
-                        sector=itin_dict.get('sector', data_dict.get('sector', 'Himalayan Region')),
-                        elevation=itin_dict.get('elevation', data_dict.get('elevation', 'Scenic Elevation')),
-                        days=data_dict['days']
+                        tour_title=title_key or data_dict.get("tour_title", "Expedition"),
+                        duration=itin_dict.get("duration", data_dict.get("duration", "4 Days")),
+                        sector=itin_dict.get("sector", data_dict.get("sector", "Himalayan Region")),
+                        elevation=itin_dict.get("elevation", data_dict.get("elevation", "Scenic Elevation")),
+                        days=data_dict["days"],
                     )
         except Exception as e:
-            print(f"Error parsing predefined_plan_json for {itin_dict.get('title')}: {e}")
+            print(f"Error parsing predefined_plan_json for {title_key}: {e}")
 
-    # Fallback to dynamic day generation using highlights if no custom JSON is provided
-    duration_str = itin_dict.get('duration', '4 Days')
-    num_days_match = re.search(r'(\d+)', duration_str)
+    # Build day-by-day plan directly from the sheet row's duration, sector, elevation, highlights & default_prompt
+    duration_str = itin_dict.get("duration", "4 Days")
+    num_days_match = re.search(r"(\d+)", duration_str)
     total_days = int(num_days_match.group(1)) if num_days_match else 4
-    
-    sector_name = itin_dict.get('sector', 'Himalayan Region')
-    highlights = itin_dict.get('highlights', ['Scenic Lookout', 'Mountain Pass', 'Local Culture'])
-    
+
+    sector_name = itin_dict.get("sector", "Himalayan Region")
+    primary_place = sector_name.split(",")[0].strip()
+    elevation_str = itin_dict.get("elevation", "Scenic Elevation")
+    highlights = itin_dict.get("highlights") or ["Scenic Viewpoints", "Local Culture", "Mountain Trails"]
+    default_prompt = str(itin_dict.get("default_prompt", "")).strip()
+    sheet_img = sanitize_image_url(itin_dict.get("image"), fallback_url=DEFAULT_CARD_IMG)
+
+    extras_by_day = {}
     days_list = []
+
     for i in range(1, total_days + 1):
-        h_text = highlights[(i - 1) % len(highlights)] if highlights else "Scenic Exploration"
-        day_dict = {
-            "day_number": i,
-            "route_title": f"Day {i}: {h_text} & Pacing",
-            "place_name": sector_name.split(',')[0],
-            "stay_location": sector_name.split(',')[0],
-            "bullets": [
-                f"Morning exploration of {h_text}.",
-                "Transiting through scenic mountain roads.",
-                "Evening check-in at verified boutique stay."
-            ]
+        h_primary = highlights[(i - 1) % len(highlights)]
+        h_secondary = highlights[i % len(highlights)] if len(highlights) > 1 else primary_place
+
+        if i == 1:
+            route_title = f"Day {i}: Arrival & {h_primary}"
+            morning_txt = default_prompt if default_prompt else f"Journey into {sector_name} ({elevation_str})."
+            midday_txt = f"Settle along the route and experience {h_primary}."
+            evening_txt = f"Evening rest in {primary_place} with local hospitality."
+            narrative = (
+                f"{default_prompt} " if default_prompt else ""
+            ) + f"Day 1 centers on {h_primary} across {sector_name} ({elevation_str})."
+        elif i == total_days:
+            route_title = f"Day {i}: {h_primary} & Departure"
+            morning_txt = f"Final morning highlight: {h_primary}."
+            midday_txt = f"Wrap up {h_secondary} before beginning return transit."
+            evening_txt = f"Departure / wrap-up from {primary_place} with trip memories."
+            narrative = f"Conclude your {duration_str} {title_key} with {h_primary} and {h_secondary} across {sector_name}."
+        else:
+            route_title = f"Day {i}: {h_primary} & {h_secondary}"
+            morning_txt = f"Morning focus on {h_primary}."
+            midday_txt = f"Continue through {sector_name} toward {h_secondary}."
+            evening_txt = f"Overnight in {primary_place} ({elevation_str})."
+            narrative = f"Explore {h_primary} and {h_secondary} across {sector_name} at a steady pace."
+
+        extras_by_day[i] = {
+            "narrative": narrative,
+            "morning": morning_txt,
+            "midday": midday_txt,
+            "evening": evening_txt,
+            "image": sheet_img,
         }
-        days_list.append(day_dict)
+
+        days_list.append({
+            "day_number": i,
+            "route_title": route_title,
+            "place_name": primary_place,
+            "stay_location": primary_place,
+            "bullets": [morning_txt, midday_txt, evening_txt],
+        })
+
+    st.session_state.day_extras_cache[title_key] = extras_by_day
 
     return TourItinerary(
-        tour_title=itin_dict['title'],
-        duration=itin_dict['duration'],
-        sector=itin_dict['sector'],
-        elevation=itin_dict.get('elevation', 'Scenic Elevation'),
-        days=days_list
+        tour_title=title_key,
+        duration=itin_dict.get("duration", "4 Days"),
+        sector=sector_name,
+        elevation=elevation_str,
+        days=days_list,
     )
 
 def get_route_from_sheet_or_ai(query: str, requested_days: int = None) -> TourItinerary:
@@ -898,16 +974,16 @@ def format_whatsapp_reservation_receipt(info: dict) -> str:
         f"━━━━━━━━━━━━━━━━━━━━━━\n"
         f"💰 *FINANCIAL SUMMARY*\n"
         f"• Grand Package Fare: ₹{info['grand_total']:,.0f}\n"
-        f"• 25% Advance Token Paid: ₹{info['advance_paid']:,.0f}\n"
+        f"• 25% Advance Lock Token: ₹{info['advance_paid']:,.0f}\n"
         f"• Balance Due on Arrival: ₹{info['balance_due']:,.0f}\n"
-        f"• Payment Ref / Tx: {info['transaction_utr']}\n"
+        f"• Booking / Lock Ref: {info['transaction_utr']}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"✅ *Status*: Confirmed & Locked"
+        f"✅ *Status*: Locked via WhatsApp (₹0 Gateway Fee)"
     )
     return urllib.parse.quote(message)
 
 # ---------------------------------------------------------------------------
-# BOOKING MODAL
+# BOOKING MODAL (ZERO-FEE WHATSAPP LOCK OPTION)
 # ---------------------------------------------------------------------------
 @st.dialog("Expedition Reservation & Token Lock", width="large")
 def open_package_booking_dialog(itinerary: TourItinerary, matched_stays: list, selected_room_tier: str = "Standard Room"):
@@ -1001,8 +1077,8 @@ def open_package_booking_dialog(itinerary: TourItinerary, matched_stays: list, s
 
     with tab_payment:
         st.markdown(
-            f"""<div style="background:#F4F7F4; border:1.5px solid rgba(26,56,40,0.1); border-radius:18px; padding:16px 20px; margin-bottom:14px;">
-<div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:14px;">
+            f"""<div style="background:#FFFFFF; border:1.5px solid rgba(26,56,40,0.12); border-radius:18px; padding:16px 20px; margin-bottom:14px;">
+<div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:14px; color:#1A3828;">
   <span>Base Package ({heads} Travelers • {rooms} Rooms):</span>
   <b>₹{base_total:,.0f}</b>
 </div>
@@ -1031,128 +1107,52 @@ def open_package_booking_dialog(itinerary: TourItinerary, matched_stays: list, s
             unsafe_allow_html=True
         )
 
-        clean_name = (lead_name or "Traveler").replace('"', '')
-        clean_email = (lead_email or "guest@wondoo.in").replace('"', '')
-        clean_phone = (lead_phone or "9800000000").replace('"', '')
+        st.info("Lock your reservation reference instantly with **₹0 gateway fee**. Your coordinator will confirm availability and share direct payment details on WhatsApp.")
 
-        checkout_html = """<!DOCTYPE html>
-<html>
-<head>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<style>
-  body { margin:0; padding:0; background:transparent; font-family:-apple-system, sans-serif; }
-  .rzp-btn {
-    width:100%;
-    background:#244E37;
-    color:#FFFFFF;
-    border:none;
-    padding:13px;
-    font-size:14px;
-    font-weight:700;
-    border-radius:9999px;
-    cursor:pointer;
-    box-shadow:0 4px 12px rgba(36,78,55,0.2);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-  }
-  .rzp-btn:hover { background:#1A3828; }
-</style>
-</head>
-<body>
-<button class="rzp-btn" id="rzp-button">💳 Launch Payment Gateway (₹AMOUNT_DISPLAY)</button>
-<script>
-var options = {
-    "key": "KEY_ID_PLACEHOLDER",
-    "amount": "AMOUNT_PLACEHOLDER",
-    "currency": "INR",
-    "name": "Wondoo Alpine Studio",
-    "description": "25% Advance Token",
-    "image": "LOGO_PLACEHOLDER",
-    "handler": function (response){
-        const parentUrl = new URL(window.parent.location.href);
-        parentUrl.searchParams.set('paid_tx', response.razorpay_payment_id);
-        parentUrl.searchParams.set('book_ref', 'REF_PLACEHOLDER');
-        window.parent.location.assign(parentUrl.href);
-    },
-    "prefill": {
-        "name": "NAME_PLACEHOLDER",
-        "email": "EMAIL_PLACEHOLDER",
-        "contact": "PHONE_PLACEHOLDER"
-    },
-    "theme": {
-        "color": "#244E37"
-    }
-};
-document.getElementById('rzp-button').onclick = function(e){
-    try {
-        var rzp = new Razorpay(options);
-        rzp.open();
-    } catch (err) {
-        alert("Payment initialization error: " + err.message);
-    }
-    e.preventDefault();
-};
-</script>
-</body>
-</html>"""
-
-        checkout_html = checkout_html.replace("AMOUNT_DISPLAY", f"{advance_token:,.0f}")
-        checkout_html = checkout_html.replace("KEY_ID_PLACEHOLDER", RAZORPAY_KEY_ID)
-        checkout_html = checkout_html.replace("AMOUNT_PLACEHOLDER", str(int(advance_token * 100)))
-        checkout_html = checkout_html.replace("LOGO_PLACEHOLDER", APP_LOGO_SRC)
-        checkout_html = checkout_html.replace("REF_PLACEHOLDER", booking_ref)
-        checkout_html = checkout_html.replace("NAME_PLACEHOLDER", clean_name)
-        checkout_html = checkout_html.replace("EMAIL_PLACEHOLDER", clean_email)
-        checkout_html = checkout_html.replace("PHONE_PLACEHOLDER", clean_phone)
-
-        components.html(checkout_html, height=60)
-        st.caption("🔒 Secured with Razorpay 256-bit encryption. Supports PhonePe, GPay, Cards & NetBanking.")
-
-        with st.expander("Or Pay manually via Static UPI QR"):
-            upi_pay_url = generate_upi_qr_url(vpa=UPI_VPA, payee_name=UPI_PAYEE_NAME, amount=advance_token, transaction_ref=booking_ref)
-            col_qr, col_tx = st.columns([1, 1.4], gap="medium")
-            with col_qr:
-                st.image(upi_pay_url, caption="Scan with any UPI App", width=140)
-            with col_tx:
-                manual_utr = st.text_input("12-Digit UPI Reference / UTR Number", placeholder="e.g. 423984029384", key="manual_utr_input")
-                if st.button("Confirm via UPI Reference ➔", use_container_width=True):
-                    if not lead_name.strip() or not lead_phone.strip():
-                        st.error("Please enter traveler name and WhatsApp contact number.")
-                    elif not manual_utr.strip() or len(manual_utr.strip()) < 8:
-                        st.error("Please provide a valid UPI Bank Reference / UTR Number.")
-                    else:
-                        booking_payload = {
-                            "booking_id": booking_ref,
-                            "lead_name": lead_name.strip(),
-                            "phone": lead_phone.strip(),
-                            "email": lead_email.strip(),
-                            "circuit": itinerary.tour_title,
-                            "duration": itinerary.duration,
-                            "departure_date": str(travel_date),
-                            "heads": int(heads),
-                            "rooms": int(rooms),
-                            "vehicle": cab_choice,
-                            "room_tier": chosen_tier,
-                            "base_total": float(base_total),
-                            "discount": float(discount_amount),
-                            "grand_total": float(final_grand_total),
-                            "advance_paid": float(advance_token),
-                            "balance_due": float(balance_payable),
-                            "coupon_applied": st.session_state.applied_coupon["code"] if st.session_state.get("applied_coupon") else "NONE",
-                            "transaction_utr": manual_utr.strip(),
-                            "status": "CONFIRMED_LOCKED",
-                            "permit_status": "PROCESSING",
-                            "timestamp": datetime.now(ist_tz).strftime("%Y-%m-%d %H:%M:%S IST")
-                        }
-                        st.session_state.booking_history.insert(0, booking_payload)
-                        st.session_state.booking_confirmed = booking_payload
-                        st.rerun()
+        if st.button("💬 Lock Reservation via WhatsApp (₹0 Fee) ➔", key="btn_lock_no_gateway_fee", type="primary", use_container_width=True):
+            if not lead_name.strip() or not lead_phone.strip():
+                st.error("Please enter traveler name and WhatsApp contact number in Tab 1.")
+            else:
+                booking_payload = {
+                    "booking_id": booking_ref,
+                    "lead_name": lead_name.strip(),
+                    "phone": lead_phone.strip(),
+                    "email": lead_email.strip(),
+                    "circuit": itinerary.tour_title,
+                    "duration": itinerary.duration,
+                    "departure_date": str(travel_date),
+                    "heads": int(heads),
+                    "rooms": int(rooms),
+                    "vehicle": cab_choice,
+                    "room_tier": chosen_tier,
+                    "base_total": float(base_total),
+                    "discount": float(discount_amount),
+                    "grand_total": float(final_grand_total),
+                    "advance_paid": float(advance_token),
+                    "balance_due": float(balance_payable),
+                    "coupon_applied": st.session_state.applied_coupon["code"] if st.session_state.get("applied_coupon") else "NONE",
+                    "transaction_utr": f"WA-LOCK-{booking_ref}",
+                    "status": "CONFIRMED_LOCKED",
+                    "permit_status": "PROCESSING",
+                    "timestamp": datetime.now(ist_tz).strftime("%Y-%m-%d %H:%M:%S IST")
+                }
+                st.session_state.booking_history.insert(0, booking_payload)
+                st.session_state.booking_confirmed = booking_payload
+                st.rerun()
 
 # ---------------------------------------------------------------------------
 # GLOBAL ACTION & PAYMENT REDIRECT LISTENER
 # ---------------------------------------------------------------------------
+if "feed_idx" in st.query_params:
+    raw_idx = str(st.query_params["feed_idx"]).strip()
+    st.query_params.clear()
+    if raw_idx.isdigit():
+        f_idx = int(raw_idx)
+        if 0 <= f_idx < len(LIVE_ITINERARIES):
+            st.session_state.itinerary_data = get_or_generate_itinerary(LIVE_ITINERARIES[f_idx])
+            st.session_state.active_view = "home"
+            st.rerun()
+
 if "promo" in st.query_params:
     promo_val = urllib.parse.unquote(str(st.query_params["promo"])).strip().upper()
     st.query_params.clear()
@@ -1554,6 +1554,13 @@ div[data-testid="stForm"] button:hover {
   animation: cursor-blink 0.8s infinite !important;
 }
 
+/* LIVE CIRCUIT FEED CARD LINKS */
+.ticker-card-link:hover {
+  border-color: #244E37 !important;
+  transform: translateY(-2px);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
 /* SINGLE-BANNER AUTO-ROTATING CAROUSEL */
 .promo-single-stage {
   position: relative !important;
@@ -1843,6 +1850,247 @@ div[data-testid="stRadio"] label div {
 [data-testid="stChatMessage"] em {
   color: #1A3828 !important;
   opacity: 1 !important;
+}
+/* --- DIALOG MODAL SURFACE, TABS, ALERTS & BUTTON CONTRAST --- */
+div[data-testid="stDialog"],
+div[data-testid="stDialog"] > div,
+div[data-testid="stDialog"] > div > div,
+div[role="dialog"],
+div[role="dialog"] > div,
+div[role="dialog"] > div > div {
+  background-color: #F4F7F4 !important;
+  color: #1A3828 !important;
+}
+
+div[data-testid="stDialog"] > div > div,
+div[role="dialog"] > div > div {
+  border: 1.5px solid rgba(26, 56, 40, 0.18) !important;
+  border-radius: 24px !important;
+}
+
+div[data-testid="stDialog"] [data-testid="stDialogHeader"],
+div[data-testid="stDialog"] [data-testid="stDialogHeader"] *,
+div[role="dialog"] [data-testid="stDialogHeader"],
+div[role="dialog"] [data-testid="stDialogHeader"] *,
+div[data-testid="stDialog"] h1,
+div[data-testid="stDialog"] h2,
+div[data-testid="stDialog"] h3,
+div[data-testid="stDialog"] label,
+div[data-testid="stDialog"] label p,
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"],
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] * {
+  color: #1A3828 !important;
+  opacity: 1 !important;
+}
+
+/* Dialog tabs (active & inactive) */
+div[data-testid="stDialog"] button[data-baseweb="tab"],
+div[data-testid="stDialog"] button[data-baseweb="tab"] *,
+div[role="dialog"] button[data-baseweb="tab"],
+div[role="dialog"] button[data-baseweb="tab"] * {
+  color: #1A3828 !important;
+  opacity: 1 !important;
+}
+
+/* Streamlit info / error / warning alerts inside & outside dialog */
+div[data-testid="stAlert"],
+div[data-testid="stAlert"] > div,
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] div,
+div[data-testid="stAlert"] strong {
+  color: #1A3828 !important;
+  opacity: 1 !important;
+}
+
+/* Ensure primary buttons in dialog keep crisp white text on #244E37 */
+div[data-testid="stDialog"] div.stButton > button,
+div[data-testid="stDialog"] div.stButton > button * {
+  background-color: #244E37 !important;
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+}
+
+/* --- STORY-DRIVEN ITINERARY TIMELINE & CHAPTER CARDS --- */
+.itin-step-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 10px 18px 10px;
+  margin-bottom: 14px;
+}
+.itin-step-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 120px;
+  flex: 1;
+  position: relative;
+  text-align: center;
+}
+.itin-step-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #244E37;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  box-shadow: 0 3px 10px rgba(36,78,55,0.22);
+  z-index: 2;
+}
+.itin-step-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1A3828;
+  line-height: 1.25;
+}
+.itin-step-sub {
+  font-size: 10.5px;
+  color: #557461;
+  font-weight: 600;
+}
+.story-chapter-card {
+  display: flex;
+  flex-direction: row;
+  background: #FFFFFF;
+  border: 1.5px solid rgba(26,56,40,0.1);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(26,56,40,0.05);
+  margin-bottom: 18px;
+}
+.story-chapter-img-wrap {
+  flex: 0 0 300px;
+  position: relative;
+  min-height: 240px;
+}
+.story-chapter-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.story-chapter-img-tag {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background: rgba(26,56,40,0.85);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.story-chapter-body {
+  flex: 1;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.story-day-badge {
+  display: inline-block;
+  background: #244E37;
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  margin-bottom: 8px;
+  width: fit-content;
+}
+.story-chapter-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #1A3828;
+  margin-bottom: 4px;
+  line-height: 1.2;
+}
+.story-chapter-meta {
+  font-size: 12px;
+  color: #557461;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.story-chapter-narrative {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #2B4536;
+  margin-bottom: 14px;
+}
+.story-timeline {
+  position: relative;
+  border-top: 1px solid rgba(26, 56, 40, 0.08);
+  padding-top: 12px;
+  margin-bottom: 14px;
+  padding-left: 6px;
+}
+.story-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+.story-timeline-item:last-child {
+  padding-bottom: 2px;
+}
+.story-timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 0;
+  width: 2px;
+  background: rgba(36, 78, 55, 0.22);
+}
+.story-timeline-dot {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #244E37;
+  border: 2px solid #EBF3EC;
+  margin-top: 3px;
+  z-index: 1;
+}
+.story-timeline-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #2B4536;
+}
+.story-stay-bar {
+  background: #F4F7F4;
+  border: 1px solid rgba(26,56,40,0.12);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: #1A3828;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+@media (max-width: 820px) {
+  .story-chapter-card {
+    flex-direction: column;
+  }
+  .story-chapter-img-wrap {
+    flex: none;
+    height: 190px;
+  }
 }
 </style>""",
     unsafe_allow_html=True,
@@ -2308,12 +2556,22 @@ elif not st.session_state.get("itinerary_data"):
     components.html(typing_cursor_html, height=0)
 
     ticker_cards = ""
-    for d in LIVE_ITINERARIES:
+    for idx, d in enumerate(LIVE_ITINERARIES):
         c_img = sanitize_image_url(d.get("image"), fallback_url=DEFAULT_CARD_IMG)
         t_name = d['title'].split('&')[0].strip()
         t_dur = d.get('duration', '4 Days')
         t_sec = d.get('sector', 'Himalaya')
-        ticker_cards += f'<div style="display:inline-flex; align-items:center; background:#FFFFFF; border:1.5px solid rgba(26,56,40,0.1); border-radius:18px; padding:8px 16px; margin-right:16px; box-shadow:0 4px 12px rgba(26,56,40,0.04); min-width:240px; flex-shrink:0;"><img src="{c_img}" style="width:120px; height:120px; border-radius:12px; object-fit:cover; margin-right:12px;" /><div><div style="font-family:\'Playfair Display\', serif; font-size:14px; font-weight:700; color:#1A3828; white-space:nowrap;">{t_name}</div><div style="font-size:11px; color:#557461; white-space:nowrap;">{t_dur} • {t_sec}</div></div></div>'
+        ticker_cards += (
+            f'<a href="?feed_idx={idx}" target="_self" class="ticker-card-link" '
+            f'style="display:inline-flex; align-items:center; background:#FFFFFF; border:1.5px solid rgba(26,56,40,0.1); '
+            f'border-radius:18px; padding:8px 16px; margin-right:16px; box-shadow:0 4px 12px rgba(26,56,40,0.04); '
+            f'min-width:240px; flex-shrink:0; text-decoration:none; color:inherit;">'
+            f'<img src="{c_img}" style="width:120px; height:120px; border-radius:12px; object-fit:cover; margin-right:12px;" />'
+            f'<div>'
+            f'<div style="font-family:\'Playfair Display\', serif; font-size:14px; font-weight:700; color:#1A3828; white-space:nowrap;">{t_name} ➔</div>'
+            f'<div style="font-size:11px; color:#557461; white-space:nowrap;">{t_dur} • {t_sec}</div>'
+            f'</div></a>'
+        )
 
     st.markdown(f"""
     <style>
@@ -2417,6 +2675,117 @@ elif not st.session_state.get("itinerary_data"):
                 st.session_state.itinerary_data = plan
                 st.rerun()
 
+    # ---------------------------------------------------------------------------
+    # SCROLLABLE HOMESTAYS & HOTELS BY CITY / TOWN
+    # ---------------------------------------------------------------------------
+    all_home_stays = load_stays_raw_from_sheet(CATALOG_SHEET_ID)
+
+    town_set = []
+    for s in all_home_stays:
+        raw_keys = str(s.get("town_keys", "")).strip()
+        if raw_keys:
+            primary_town = raw_keys.split(",")[0].strip().title()
+            if primary_town and primary_town not in town_set:
+                town_set.append(primary_town)
+
+    town_options = ["All"] + sorted(town_set)
+
+    st.markdown("### Handpicked Stays by Town")
+    selected_town = st.pills(
+        "Filter stays by town",
+        options=town_options,
+        default="All",
+        selection_mode="single",
+        label_visibility="collapsed",
+        key="home_stay_town_pills",
+        wrap=False,
+    )
+
+    if selected_town and selected_town != "All":
+        filtered_stays = [
+            s for s in all_home_stays
+            if selected_town.lower() in str(s.get("town_keys", "")).lower()
+        ]
+    else:
+        filtered_stays = all_home_stays
+
+    if filtered_stays:
+        home_stays_html = """
+        <style>
+        body { margin: 0; padding: 4px; background: transparent; font-family: 'Plus Jakarta Sans', sans-serif; }
+        .home-stay-row {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 16px;
+            padding: 6px 4px 16px 4px;
+            box-sizing: border-box;
+        }
+        .home-stay-row::-webkit-scrollbar { height: 6px; }
+        .home-stay-row::-webkit-scrollbar-thumb { background: rgba(36, 78, 55, 0.25); border-radius: 9999px; }
+        .hstay-card {
+            flex: 0 0 250px;
+            width: 250px;
+            background: #FFFFFF;
+            border: 1.5px solid rgba(26, 56, 40, 0.12);
+            border-radius: 18px;
+            overflow: hidden;
+            box-shadow: 0 4px 16px rgba(26, 56, 40, 0.06);
+            display: flex;
+            flex-direction: column;
+        }
+        .hstay-img { width: 100%; height: 135px; object-fit: cover; display: block; }
+        .hstay-body { padding: 12px; display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+        .hstay-title { font-family: Georgia, serif; font-size: 15px; font-weight: 700; color: #1A3828; margin-bottom: 4px; line-height: 1.25; }
+        .hstay-meta { font-size: 11px; color: #557461; font-weight: 600; margin-bottom: 8px; }
+        .hstay-price { font-size: 13px; font-weight: 800; color: #244E37; margin-bottom: 10px; }
+        .hstay-btn {
+            display: block; text-align: center; background: #244E37; color: #FFFFFF;
+            text-decoration: none; font-size: 11.5px; font-weight: 700; padding: 8px 10px;
+            border-radius: 9999px;
+        }
+        .hstay-btn:hover { background: #1A3828; }
+        </style>
+        <div class="home-stay-row">
+        """
+
+        for s in filtered_stays:
+            s_name = s.get("stay_name", "Boutique Stay")
+            s_img = sanitize_image_url(s.get("image"), fallback_url=DEFAULT_CARD_IMG)
+            s_alt = s.get("altitude", "Scenic View")
+            s_type = s.get("property_type", "Homestay")
+            s_rate = s.get("rating", "4.8 ★")
+            s_price = s.get("price_bracket", "2000")
+            s_ptype = s.get("pricing_type", "Per Head").lower()
+            s_town = str(s.get("town_keys", "")).split(",")[0].strip().title() or "Himalaya"
+
+            wa_msg = urllib.parse.quote(
+                f"Hi Wondoo Team, I'd like to check availability for '{s_name}' in {s_town} (₹{s_price}/{s_ptype})."
+            )
+            wa_url = f"https://api.whatsapp.com/send?phone={AGENCY_WHATSAPP_NUMBER}&text={wa_msg}"
+
+            home_stays_html += f"""
+            <div class="hstay-card">
+                <img src="{s_img}" class="hstay-img" alt="{s_name}" />
+                <div class="hstay-body">
+                    <div>
+                        <div class="hstay-title">{s_name}</div>
+                        <div class="hstay-meta">{s_town} • {s_type}<br/>{s_alt} • {s_rate}</div>
+                    </div>
+                    <div>
+                        <div class="hstay-price">₹{s_price} <span style="font-size:10px; font-weight:500; color:#557461;">/ {s_ptype}</span></div>
+                        <a href="{wa_url}" target="_blank" class="hstay-btn">Inquire on WhatsApp ➔</a>
+                    </div>
+                </div>
+            </div>
+            """
+
+        home_stays_html += "</div>"
+        components.html(home_stays_html, height=295, scrolling=False)
+    else:
+        st.info(f"No stays found for '{selected_town}'.")
+
     st.markdown("### Quick Actions")
     square_tiles_html = f"""<div class="quick-action-grid-wrap">
   <a href="?action=ai" target="_self" class="square-action-card-tile">
@@ -2462,9 +2831,10 @@ else:
     coords = get_coords_for_place(primary_spot)
     weather_data = fetch_live_weather(coords[0], coords[1])
 
-    # Dynamically fetch highlights without mutating Pydantic model
+    # Dynamically fetch highlights & cover image without mutating Pydantic model
     highlights_list = get_highlights_for_title(data.tour_title)
     highlights_display = ", ".join(highlights_list) if highlights_list else "Scenic Exploration & Local Landmarks"
+    tour_cover_img = get_cover_image_for_title(data.tour_title)
 
     st.markdown(
         f"""<div style="display:flex; align-items:center; justify-content:space-between; gap:20px; margin: 12px 0 16px 0; width:100%;">
@@ -2473,14 +2843,14 @@ else:
       {data.tour_title}
     </div>
     <div style="font-size:13.5px; color:#557461; font-weight:600; margin-bottom:6px;">
-      {data.duration} • {data.sector}
+      {data.duration} • {data.sector} • {weather_data['temperature']} ({weather_data['desc']})
     </div>
     <div style="font-size:12.5px; color:#376E4B; font-weight:700;">
       📍 Key Points to Cover: {highlights_display}
     </div>
   </div>
   <div style="flex-shrink:0;">
-    <img src="{DEFAULT_CARD_IMG}" style="width:140px; height:95px; border-radius:18px; object-fit:cover;" />
+    <img src="{tour_cover_img}" style="width:140px; height:95px; border-radius:18px; object-fit:cover;" />
   </div>
 </div>""",
         unsafe_allow_html=True
@@ -2498,13 +2868,77 @@ else:
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
 
     if st.session_state.itin_tab == "Itinerary":
+        tour_elevation = getattr(data, "elevation", None) or get_elevation_for_title(data.tour_title)
+        tour_extras_map = st.session_state.get("day_extras_cache", {}).get(data.tour_title, {})
+
+        # 1. Horizontal Elevation & Pacing Step Bar
+        step_nodes_html = ""
+        for idx, day in enumerate(data.days):
+            d_num = getattr(day, "day_number", idx + 1)
+            d_place = getattr(day, "stay_location", None) or getattr(day, "place_name", data.sector.split(",")[0])
+            step_nodes_html += (
+                f'<div class="itin-step-node">'
+                f'<div class="itin-step-circle">{d_num}</div>'
+                f'<div class="itin-step-label">Day {d_num} • {d_place}</div>'
+                f'<div class="itin-step-sub">{tour_elevation if idx == 0 else "Scenic Transition"}</div>'
+                f'</div>'
+            )
+        st.markdown(f'<div class="itin-step-bar">{step_nodes_html}</div>', unsafe_allow_html=True)
+
+        # 2. Story-Arc Chapter Cards with Vertical Route Timeline
         for idx, day in enumerate(data.days):
             day_num = getattr(day, "day_number", idx + 1)
+            d_extra = tour_extras_map.get(day_num, {})
             route_title = getattr(day, "route_title", f"Day {day_num} Exploration")
-            st.markdown(f"**Day {day_num}: {route_title}**")
+            clean_title = re.sub(rf"^Day\s*{day_num}\s*[:\-–]\s*", "", route_title, flags=re.IGNORECASE).strip()
+            place_name = getattr(day, "place_name", data.sector.split(",")[0])
+            stay_loc = getattr(day, "stay_location", None) or place_name
             bullets = getattr(day, "bullets", [])
-            for b in bullets:
-                st.markdown(f"- {b}")
+            day_img = d_extra.get("image") or tour_cover_img
+
+            fallback_items = [
+                d_extra.get("morning"),
+                d_extra.get("midday"),
+                d_extra.get("evening"),
+            ]
+            timeline_items = [b for b in bullets if b] or [x for x in fallback_items if x]
+            if not timeline_items:
+                timeline_items = [f"Explore {place_name} and settle into {stay_loc}."]
+
+            timeline_html = "".join(
+                f'<div class="story-timeline-item">'
+                f'<span class="story-timeline-dot"></span>'
+                f'<div class="story-timeline-text">{item}</div>'
+                f'</div>'
+                for item in timeline_items
+            )
+
+            narrative = d_extra.get("narrative") or (
+                f"Day {day_num} across {place_name} ({data.sector}, {tour_elevation}) before resting in {stay_loc}."
+            )
+
+            st.markdown(
+                f"""<div class="story-chapter-card">
+  <div class="story-chapter-img-wrap">
+    <img src="{day_img}" alt="{clean_title}" onerror="this.onerror=null;this.src='{DEFAULT_CARD_IMG}';" />
+    <span class="story-chapter-img-tag">{place_name}</span>
+  </div>
+  <div class="story-chapter-body">
+    <div>
+      <div class="story-day-badge">⛰️ Day {day_num} • Route Journal</div>
+      <div class="story-chapter-title">{clean_title}</div>
+      <div class="story-chapter-meta">Sector: {data.sector} | Elevation: {tour_elevation}</div>
+      <div class="story-chapter-narrative">{narrative}</div>
+      <div class="story-timeline">{timeline_html}</div>
+    </div>
+    <div class="story-stay-bar">
+      <span>🏡 Overnight Stay: <b>{stay_loc}</b></span>
+      <span style="font-size:11.5px; color:#376E4B;">Switch to Stay tab to choose property</span>
+    </div>
+  </div>
+</div>""",
+                unsafe_allow_html=True,
+            )
 
     elif st.session_state.itin_tab == "Transport":
         cab_options = [
