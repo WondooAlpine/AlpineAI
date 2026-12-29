@@ -1,6 +1,6 @@
 # ===========================================================================
 # WONDOO ALPINE STUDIO - PRIMARY APPLICATION SCRIPT
-# Version: v1.27-STABLE-VERTICAL-ROUTE-TIMELINE
+# Version: v1.28-STABLE-BANNER-ANCHORED-PRAYER-FLAGS
 # ===========================================================================
 
 import os
@@ -1256,7 +1256,7 @@ header[data-testid="stHeader"] {
   border-radius: 24px !important;
   padding: 8px 12px 8px 14px !important;
   box-shadow: 0 4px 20px rgba(26, 56, 40, 0.05) !important;
-  margin-bottom: 18px !important;
+  margin-bottom: 0px !important;
   width: 100% !important;
   box-sizing: border-box !important;
   gap: 8px !important;
@@ -2092,6 +2092,104 @@ div[data-testid="stDialog"] div.stButton > button * {
     height: 190px;
   }
 }
+.unified-top-bar {
+  margin-bottom: 6px !important;
+}
+/* --- ANCHOR PRAYER FLAG GARLAND FLUSH TO UPPER BANNER --- */
+/* --- PULL PRAYER FLAG GARLAND FLUSH TO UPPER BANNER --- */
+.prayer-iframe-anchor {
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+/* Collapse dead vertical space left by the prayer-flag iframe */
+div[data-testid="stVerticalBlock"] > div:has(.prayer-iframe-anchor) + div,
+.prayer-iframe-anchor + div[data-testid="stElementContainer"] {
+  height: 78px !important;
+  min-height: 78px !important;
+  max-height: 78px !important;
+  overflow: visible !important;
+  margin-bottom: -14px !important;
+}
+
+div[data-testid="stVerticalBlock"] > div:has(.prayer-iframe-anchor) + div iframe,
+.prayer-iframe-anchor + div[data-testid="stElementContainer"] iframe {
+  height: 86px !important;
+  min-height: 86px !important;
+  margin-top: -29px !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+/* --- AMBIENT RIDGE-LINE PRAYER FLAG SWIRL BACKDROP --- */
+#wondoo-ambient-flags-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+  overflow: hidden !important;
+  opacity: 0.24 !important;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(0, 0, 0, 0.72) 26%,
+    rgba(0, 0, 0, 0.92) 68%,
+    rgba(0, 0, 0, 0.35) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(0, 0, 0, 0.72) 26%,
+    rgba(0, 0, 0, 0.92) 68%,
+    rgba(0, 0, 0, 0.35) 100%
+  );
+}
+
+.block-container,
+.unified-top-bar,
+.hero-illustrated-scene,
+.promo-single-stage,
+.story-chapter-card,
+[data-testid="stChatMessage"],
+div[data-testid="stForm"] {
+  position: relative;
+  z-index: 2;
+}
+
+.ambient-ribbon-group {
+  transform-box: fill-box;
+  transform-origin: 12% 18%;
+  animation: ridgeWindDrift var(--drift-dur, 11s) ease-in-out infinite;
+  animation-delay: var(--drift-delay, 0s);
+}
+
+.ambient-flag-cell {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: ambientFlagFlutter var(--flutter-dur, 2.8s) ease-in-out infinite;
+  animation-delay: var(--flutter-delay, 0s);
+}
+
+@keyframes ridgeWindDrift {
+  0%   { transform: translate3d(0px, 0px, 0) rotate(-0.8deg); }
+  50%  { transform: translate3d(18px, 10px, 0) rotate(1.4deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(-0.8deg); }
+}
+
+@keyframes ambientFlagFlutter {
+  0%   { transform: skewY(-5deg) scaleX(1); }
+  35%  { transform: skewY(9deg) scaleX(0.84); }
+  70%  { transform: skewY(-7deg) scaleX(1.06); }
+  100% { transform: skewY(-5deg) scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-ribbon-group,
+  .ambient-flag-cell {
+    animation: none !important;
+  }
+}
 </style>""",
     unsafe_allow_html=True,
 )
@@ -2121,7 +2219,288 @@ unified_top_bar_html = f"""
 """
 
 st.markdown(unified_top_bar_html, unsafe_allow_html=True)
+st.markdown('<div class="prayer-iframe-anchor"></div>', unsafe_allow_html=True)
 
+prayer_garland_html = """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    overflow: hidden;
+  }
+  .prayer-garland-container {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0 6px 4px 6px;
+    box-sizing: border-box;
+  }
+  .prayer-garland-svg {
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    display: block;
+    filter: drop-shadow(0 3px 6px rgba(26, 56, 40, 0.12));
+  }
+  .flag-swirl {
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+    animation: flagWindSwirl var(--dur, 3.6s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes flagWindSwirl {
+    0% {
+      transform: rotate(var(--base-rot, 0deg)) scaleX(1) skewY(0deg);
+    }
+    30% {
+      transform: rotate(calc(var(--base-rot, 0deg) + 2.4deg)) scaleX(0.94) skewY(1.1deg);
+    }
+    65% {
+      transform: rotate(calc(var(--base-rot, 0deg) - 2.1deg)) scaleX(1.03) skewY(-1.0deg);
+    }
+    100% {
+      transform: rotate(var(--base-rot, 0deg)) scaleX(1) skewY(0deg);
+    }
+  }
+</style>
+</head>
+<body>
+<div class="prayer-garland-container">
+  <svg id="wondoo-garland-svg" class="prayer-garland-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 116" width="100%" height="116" role="img" aria-label="Om Mani Padme Hum prayer flags">
+    <defs>
+      <filter id="garland-fabric" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.55 0.35" numOctaves="2" seed="7" result="noise" />
+        <feColorMatrix type="matrix" values="
+          0.14 0    0    0    0.86
+          0    0.14 0    0    0.86
+          0    0    0.14 0    0.86
+          0    0    0    0.16 0" result="texture" />
+        <feBlend mode="multiply" in="SourceGraphic" in2="texture" />
+      </filter>
+
+      <filter id="flag-shadow" x="-8%" y="-6%" width="116%" height="122%">
+        <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#14261a" flood-opacity="0.2" />
+      </filter>
+
+      <!-- Stepped meander / key-fret corner matching reference -->
+      <g id="meander-corner">
+        <path d="M 0,13 L 0,0 L 14,0
+                 M 3.2,13 L 3.2,3.2 L 14,3.2
+                 M 6.4,11.2 L 6.4,6.4 L 12.2,6.4 L 12.2,9.2 L 9.4,9.2"
+              fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="square" stroke-linejoin="miter" />
+      </g>
+    </defs>
+
+    <!-- Short tie-off tethers tucked behind the upper banner edge -->
+    <line x1="132" y1="-6" x2="132" y2="10" stroke="#B6AC96" stroke-width="2.2" stroke-linecap="round" />
+    <line x1="868" y1="-6" x2="868" y2="10" stroke="#B6AC96" stroke-width="2.2" stroke-linecap="round" />
+    <circle cx="132" cy="10" r="2.6" fill="#E6E2D8" stroke="#8C826D" stroke-width="1" />
+    <circle cx="868" cy="10" r="2.6" fill="#E6E2D8" stroke="#8C826D" stroke-width="1" />
+
+    <!-- Tied end loops -->
+    <path d="M 132,10 C 114,4 108,16 121,20 C 130,23 138,19 141,14" fill="none" stroke="#E4DFD3" stroke-width="2" stroke-linecap="round" />
+    <path d="M 868,10 C 886,4 892,16 879,20 C 870,23 862,19 859,14" fill="none" stroke="#E4DFD3" stroke-width="2" stroke-linecap="round" />
+
+    <!-- Gentle arch cord -->
+    <path d="M 132,10 Q 500,26 868,10" fill="none" stroke="#DCD5C5" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M 132,10 Q 500,26 868,10" fill="none" stroke="#B6AC96" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round" />
+
+    <g id="flags-layer"></g>
+  </svg>
+</div>
+<script>
+(function() {
+  const layer = document.getElementById("flags-layer");
+  if (!layer || layer.dataset.built === "true") return;
+  layer.dataset.built = "true";
+
+  const panels = [
+    { bg: "#1B43A8", glyph: "#7CC4FA", border: "#CBE6FF", label: "#F4F8FC", tib: "ཨོཾ",   eng: "OM" },
+    { bg: "#F7F7F5", glyph: "#128B34", border: "#128B34", label: "#128B34", tib: "མ",     eng: "MA" },
+    { bg: "#DF1F1F", glyph: "#FFE900", border: "#FFE900", label: "#FFE900", tib: "ཎི",   eng: "NI" },
+    { bg: "#0C762D", glyph: "#F7A600", border: "#F7A600", label: "#F7A600", tib: "པདྨེ", eng: "PADME" },
+    { bg: "#F9E900", glyph: "#173FA6", border: "#173FA6", label: "#173FA6", tib: "ཧཱུྃ", eng: "HUM" }
+  ];
+
+  const total = 10;
+  const startX = 175;
+  const endX = 825;
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  function addEl(parent, tag, attrs) {
+    const el = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+    parent.appendChild(el);
+    return el;
+  }
+
+  for (let i = 0; i < total; i++) {
+    const t = total === 1 ? 0 : i / (total - 1);
+    const x = startX + t * (endX - startX);
+    const y = 10 + 5.5 * (1 - Math.pow(2 * t - 1, 2));
+    const rot = (t - 0.5) * 9;
+    const p = panels[i % panels.length];
+
+    const gOuter = addEl(layer, "g", {
+      transform: `translate(${x.toFixed(1)}, ${y.toFixed(1)})`,
+      filter: "url(#flag-shadow)"
+    });
+
+    const gSwirl = addEl(gOuter, "g", { class: "flag-swirl" });
+    gSwirl.style.setProperty("--base-rot", `${rot.toFixed(1)}deg`);
+    gSwirl.style.setProperty("--dur", `${(3.2 + (i % 4) * 0.35).toFixed(2)}s`);
+    gSwirl.style.setProperty("--delay", `${(-i * 0.28).toFixed(2)}s`);
+
+    const gCloth = addEl(gSwirl, "g", { filter: "url(#garland-fabric)" });
+
+    // Cloth panel
+    addEl(gCloth, "rect", {
+      x: "-24", y: "1", width: "48", height: "64", rx: "1.5", fill: p.bg
+    });
+
+    // Top sewn seam
+    addEl(gCloth, "line", {
+      x1: "-24", y1: "5", x2: "24", y2: "5",
+      stroke: "rgba(255,255,255,0.42)", "stroke-width": "0.9"
+    });
+
+    // Stepped meander corners + centered edge dashes
+    const gFrame = addEl(gCloth, "g", { color: p.border });
+    addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(-21.5, 7.5)" });
+    addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(21.5, 7.5) scale(-1, 1)" });
+    addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(-21.5, 62.5) scale(1, -1)" });
+    addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(21.5, 62.5) scale(-1, -1)" });
+
+    // Top & bottom midpoint dashes (kept clear of the bottom label)
+    addEl(gFrame, "line", { x1: "-5", y1: "7.5", x2: "5", y2: "7.5", stroke: p.border, "stroke-width": "1.05" });
+    addEl(gFrame, "line", { x1: "-4", y1: "62.5", x2: "4", y2: "62.5", stroke: p.border, "stroke-width": "1.05" });
+    // Left & right midpoint dashes
+    addEl(gFrame, "line", { x1: "-21.5", y1: "30.5", x2: "-21.5", y2: "39.5", stroke: p.border, "stroke-width": "1.05" });
+    addEl(gFrame, "line", { x1: "21.5", y1: "30.5", x2: "21.5", y2: "39.5", stroke: p.border, "stroke-width": "1.05" });
+
+    // Mantra glyph (larger, centered inside the knotwork frame)
+    const tibText = addEl(gCloth, "text", {
+      x: "0", y: "38.5", "text-anchor": "middle", fill: p.glyph,
+      "font-size": p.tib.length > 3 ? "16.5" : "25",
+      "font-weight": "700",
+      "font-family": "Noto Sans Tibetan, Microsoft Himalaya, Arial Unicode MS, serif"
+    });
+    tibText.textContent = p.tib;
+
+    // Transliterated label (tucked cleanly near the bottom edge)
+    const engText = addEl(gCloth, "text", {
+      x: "0", y: "58.2", "text-anchor": "middle", fill: p.label,
+      "font-size": "6.2", "font-weight": "800", "letter-spacing": "0.45",
+      "font-family": "Plus Jakarta Sans, sans-serif"
+    });
+    engText.textContent = p.eng;
+  }
+})();
+</script>
+</body>
+</html>
+"""
+components.html(prayer_garland_html, height=104, scrolling=False)
+ambient_flags_script = """
+<script>
+(function() {
+  const parentDoc = window.parent.document;
+  if (!parentDoc || parentDoc.getElementById("wondoo-ambient-flags-bg")) return;
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const wrap = parentDoc.createElement("div");
+  wrap.id = "wondoo-ambient-flags-bg";
+  wrap.setAttribute("aria-hidden", "true");
+
+  const svg = parentDoc.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 1440 900");
+  svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  svg.style.width = "100%";
+  svg.style.height = "100%";
+
+  // Subtle mountain-ridge silhouette echoing the pass in the reference
+  const ridge = parentDoc.createElementNS(svgNS, "path");
+  ridge.setAttribute(
+    "d",
+    "M 0 360 L 180 235 L 330 290 L 540 120 L 730 250 L 960 155 L 1180 270 L 1440 190 L 1440 900 L 0 900 Z"
+  );
+  ridge.setAttribute("fill", "rgba(26, 56, 40, 0.05)");
+  svg.appendChild(ridge);
+
+  const palette = ["#1B43A8", "#F4F2EA", "#DF1F1F", "#0C762D", "#F4DC14"];
+  const lines = [
+    { startX: 460, startY: 130, endX: -120, endY: 880, ctrlX: 160, ctrlY: 460, dur: "10.5s", delay: "0s" },
+    { startX: 540, startY: 122, endX: 290,  endY: 910, ctrlX: 420, ctrlY: 500, dur: "12.0s", delay: "-2.4s" },
+    { startX: 615, startY: 145, endX: 740,  endY: 910, ctrlX: 690, ctrlY: 510, dur: "11.2s", delay: "-4.1s" },
+    { startX: 960, startY: 158, endX: 1260, endY: 900, ctrlX: 1120, ctrlY: 520, dur: "13.0s", delay: "-1.6s" },
+    { startX: 1030, startY: 170, endX: 1560, endY: 820, ctrlX: 1320, ctrlY: 470, dur: "9.8s", delay: "-5.2s" }
+  ];
+
+  function quadPt(t, p0, p1, p2) {
+    const inv = 1 - t;
+    return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
+  }
+
+  lines.forEach((line, lIdx) => {
+    const gLine = parentDoc.createElementNS(svgNS, "g");
+    gLine.setAttribute("class", "ambient-ribbon-group");
+    gLine.style.setProperty("--drift-dur", line.dur);
+    gLine.style.setProperty("--drift-delay", line.delay);
+
+    const cord = parentDoc.createElementNS(svgNS, "path");
+    cord.setAttribute(
+      "d",
+      `M ${line.startX} ${line.startY} Q ${line.ctrlX} ${line.ctrlY} ${line.endX} ${line.endY}`
+    );
+    cord.setAttribute("fill", "none");
+    cord.setAttribute("stroke", "rgba(90, 76, 60, 0.35)");
+    cord.setAttribute("stroke-width", "1.6");
+    gLine.appendChild(cord);
+
+    const flagsCount = 26;
+    for (let i = 0; i < flagsCount; i++) {
+      const t = i / (flagsCount - 1);
+      const x = quadPt(t, line.startX, line.ctrlX, line.endX);
+      const y = quadPt(t, line.startY, line.ctrlY, line.endY);
+      const scale = 0.45 + t * 0.95;
+      const color = palette[(i + lIdx) % palette.length];
+
+      const gFlag = parentDoc.createElementNS(svgNS, "g");
+      gFlag.setAttribute("class", "ambient-flag-cell");
+      gFlag.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(2)})`);
+      gFlag.style.setProperty("--flutter-dur", `${(2.1 + (i % 5) * 0.32).toFixed(2)}s`);
+      gFlag.style.setProperty("--flutter-delay", `${(-i * 0.19 - lIdx * 0.4).toFixed(2)}s`);
+
+      const rect = parentDoc.createElementNS(svgNS, "rect");
+      rect.setAttribute("x", "-11");
+      rect.setAttribute("y", "0");
+      rect.setAttribute("width", "22");
+      rect.setAttribute("height", "28");
+      rect.setAttribute("rx", "1");
+      rect.setAttribute("fill", color);
+      rect.setAttribute("stroke", "rgba(26, 56, 40, 0.16)");
+      rect.setAttribute("stroke-width", "0.7");
+
+      gFlag.appendChild(rect);
+      gLine.appendChild(gFlag);
+    }
+
+    svg.appendChild(gLine);
+  });
+
+  wrap.appendChild(svg);
+  parentDoc.body.prepend(wrap);
+})();
+</script>
+"""
+components.html(ambient_flags_script, height=0)
 # ---------------------------------------------------------------------------
 # CONFIRMATION BANNER
 # ---------------------------------------------------------------------------
