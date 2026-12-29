@@ -2239,38 +2239,35 @@ prayer_garland_html = """<!DOCTYPE html>
     align-items: center;
     padding: 0 6px 4px 6px;
     box-sizing: border-box;
+    cursor: pointer;
   }
   .prayer-garland-svg {
     width: 100%;
     max-width: 720px;
     height: auto;
     display: block;
-    filter: drop-shadow(0 3px 6px rgba(26, 56, 40, 0.12));
+    filter: drop-shadow(0 3px 6px rgba(26, 56, 40, 0.14));
   }
   .flag-swirl {
     transform-box: fill-box;
     transform-origin: 50% 0%;
-    animation: flagWindSwirl var(--dur, 3.6s) ease-in-out infinite;
-    animation-delay: var(--delay, 0s);
+    will-change: transform;
   }
-  @keyframes flagWindSwirl {
-    0% {
-      transform: rotate(var(--base-rot, 0deg)) scaleX(1) skewY(0deg);
-    }
-    30% {
-      transform: rotate(calc(var(--base-rot, 0deg) + 2.4deg)) scaleX(0.94) skewY(1.1deg);
-    }
-    65% {
-      transform: rotate(calc(var(--base-rot, 0deg) - 2.1deg)) scaleX(1.03) skewY(-1.0deg);
-    }
-    100% {
-      transform: rotate(var(--base-rot, 0deg)) scaleX(1) skewY(0deg);
-    }
+  .tilt-hint {
+    position: fixed;
+    right: 10px;
+    bottom: 2px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    color: rgba(36, 78, 55, 0.55);
+    pointer-events: none;
+    user-select: none;
   }
 </style>
 </head>
 <body>
-<div class="prayer-garland-container">
+<div id="garland-touch" class="prayer-garland-container" title="Tap on iOS to enable phone-tilt swirl">
   <svg id="wondoo-garland-svg" class="prayer-garland-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 116" width="100%" height="116" role="img" aria-label="Om Mani Padme Hum prayer flags">
     <defs>
       <filter id="garland-fabric" x="0%" y="0%" width="100%" height="100%">
@@ -2287,7 +2284,6 @@ prayer_garland_html = """<!DOCTYPE html>
         <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#14261a" flood-opacity="0.2" />
       </filter>
 
-      <!-- Stepped meander / key-fret corner matching reference -->
       <g id="meander-corner">
         <path d="M 0,13 L 0,0 L 14,0
                  M 3.2,13 L 3.2,3.2 L 14,3.2
@@ -2312,10 +2308,13 @@ prayer_garland_html = """<!DOCTYPE html>
 
     <g id="flags-layer"></g>
   </svg>
+  <span id="tilt-hint" class="tilt-hint"></span>
 </div>
 <script>
 (function() {
   const layer = document.getElementById("flags-layer");
+  const hint = document.getElementById("tilt-hint");
+  const touchArea = document.getElementById("garland-touch");
   if (!layer || layer.dataset.built === "true") return;
   layer.dataset.built = "true";
 
@@ -2331,6 +2330,7 @@ prayer_garland_html = """<!DOCTYPE html>
   const startX = 175;
   const endX = 825;
   const svgNS = "http://www.w3.org/2000/svg";
+  const flagNodes = [];
 
   function addEl(parent, tag, attrs) {
     const el = document.createElementNS(svgNS, tag);
@@ -2345,7 +2345,7 @@ prayer_garland_html = """<!DOCTYPE html>
     const t = total === 1 ? 0 : i / (total - 1);
     const x = startX + t * (endX - startX);
     const y = 10 + 5.5 * (1 - Math.pow(2 * t - 1, 2));
-    const rot = (t - 0.5) * 9;
+    const baseRot = (t - 0.5) * 9;
     const p = panels[i % panels.length];
 
     const gOuter = addEl(layer, "g", {
@@ -2354,38 +2354,27 @@ prayer_garland_html = """<!DOCTYPE html>
     });
 
     const gSwirl = addEl(gOuter, "g", { class: "flag-swirl" });
-    gSwirl.style.setProperty("--base-rot", `${rot.toFixed(1)}deg`);
-    gSwirl.style.setProperty("--dur", `${(3.2 + (i % 4) * 0.35).toFixed(2)}s`);
-    gSwirl.style.setProperty("--delay", `${(-i * 0.28).toFixed(2)}s`);
-
     const gCloth = addEl(gSwirl, "g", { filter: "url(#garland-fabric)" });
 
-    // Cloth panel
     addEl(gCloth, "rect", {
       x: "-24", y: "1", width: "48", height: "64", rx: "1.5", fill: p.bg
     });
-
-    // Top sewn seam
     addEl(gCloth, "line", {
       x1: "-24", y1: "5", x2: "24", y2: "5",
       stroke: "rgba(255,255,255,0.42)", "stroke-width": "0.9"
     });
 
-    // Stepped meander corners + centered edge dashes
     const gFrame = addEl(gCloth, "g", { color: p.border });
     addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(-21.5, 7.5)" });
     addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(21.5, 7.5) scale(-1, 1)" });
     addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(-21.5, 62.5) scale(1, -1)" });
     addEl(gFrame, "use", { href: "#meander-corner", transform: "translate(21.5, 62.5) scale(-1, -1)" });
 
-    // Top & bottom midpoint dashes (kept clear of the bottom label)
     addEl(gFrame, "line", { x1: "-5", y1: "7.5", x2: "5", y2: "7.5", stroke: p.border, "stroke-width": "1.05" });
     addEl(gFrame, "line", { x1: "-4", y1: "62.5", x2: "4", y2: "62.5", stroke: p.border, "stroke-width": "1.05" });
-    // Left & right midpoint dashes
     addEl(gFrame, "line", { x1: "-21.5", y1: "30.5", x2: "-21.5", y2: "39.5", stroke: p.border, "stroke-width": "1.05" });
     addEl(gFrame, "line", { x1: "21.5", y1: "30.5", x2: "21.5", y2: "39.5", stroke: p.border, "stroke-width": "1.05" });
 
-    // Mantra glyph (larger, centered inside the knotwork frame)
     const tibText = addEl(gCloth, "text", {
       x: "0", y: "38.5", "text-anchor": "middle", fill: p.glyph,
       "font-size": p.tib.length > 3 ? "16.5" : "25",
@@ -2394,113 +2383,104 @@ prayer_garland_html = """<!DOCTYPE html>
     });
     tibText.textContent = p.tib;
 
-    // Transliterated label (tucked cleanly near the bottom edge)
     const engText = addEl(gCloth, "text", {
       x: "0", y: "58.2", "text-anchor": "middle", fill: p.label,
       "font-size": "6.2", "font-weight": "800", "letter-spacing": "0.45",
       "font-family": "Plus Jakarta Sans, sans-serif"
     });
     engText.textContent = p.eng;
+
+    flagNodes.push({
+      el: gSwirl,
+      baseRot: baseRot,
+      phase: i * 0.65,
+      speed: 2.3 + (i % 3) * 0.35
+    });
   }
+
+  // Phone tilt state (smoothed)
+  let targetGamma = 0; // left/right tilt (-45..45)
+  let targetBeta = 0;  // forward/back tilt delta (-30..30)
+  let gamma = 0;
+  let beta = 0;
+  let sensorActive = false;
+
+  function onOrientation(e) {
+    if (e.gamma === null && e.beta === null) return;
+    sensorActive = true;
+    const rawG = Math.max(-45, Math.min(45, e.gamma || 0));
+    const rawB = Math.max(-35, Math.min(35, (e.beta || 45) - 45));
+    targetGamma = rawG;
+    targetBeta = rawB;
+    if (hint) hint.textContent = "";
+  }
+
+  function enableMotion() {
+    if (typeof DeviceOrientationEvent === "undefined") return;
+    if (typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission()
+        .then(res => {
+          if (res === "granted") {
+            window.addEventListener("deviceorientation", onOrientation, true);
+            if (hint) hint.textContent = "";
+          }
+        })
+        .catch(() => {});
+    } else {
+      window.addEventListener("deviceorientation", onOrientation, true);
+    }
+  }
+
+  if (typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function") {
+    if (hint) hint.textContent = "Tap flags for tilt";
+    touchArea.addEventListener("click", enableMotion, { once: true });
+  } else {
+    enableMotion();
+  }
+
+  // Desktop mouse fallback so you can preview the stronger swirl right away
+  window.addEventListener("mousemove", (e) => {
+    if (sensorActive) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+    targetGamma = nx * 18;
+    targetBeta = ny * 12;
+  });
+
+  function animate(ts) {
+    const tSec = ts * 0.001;
+    gamma += (targetGamma - gamma) * 0.08;
+    beta += (targetBeta - beta) * 0.08;
+
+    const tiltSwing = -gamma * 0.42;     // left/right pendulum swing
+    const tiltGust = Math.abs(gamma) * 0.008 + Math.abs(beta) * 0.006;
+
+    for (let i = 0; i < flagNodes.length; i++) {
+      const f = flagNodes[i];
+      const wave = Math.sin(tSec * f.speed + f.phase);
+      const flutter = Math.cos(tSec * (f.speed * 1.35) + f.phase);
+
+      // Stronger baseline breeze + phone tilt swing
+      const rot = f.baseRot + wave * (5.8 + tiltGust * 10) + tiltSwing * (0.8 + (i % 3) * 0.12);
+      const skew = flutter * (3.6 + tiltGust * 6) + gamma * 0.18;
+      const sx = Math.max(0.76, Math.min(1.08, 1 + wave * (0.09 + tiltGust) - Math.abs(gamma) * 0.002));
+
+      f.el.setAttribute(
+        "transform",
+        `rotate(${rot.toFixed(2)}) skewY(${skew.toFixed(2)}) scale(${sx.toFixed(3)}, 1)`
+      );
+    }
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
 })();
 </script>
 </body>
 </html>
 """
 components.html(prayer_garland_html, height=104, scrolling=False)
-ambient_flags_script = """
-<script>
-(function() {
-  const parentDoc = window.parent.document;
-  if (!parentDoc || parentDoc.getElementById("wondoo-ambient-flags-bg")) return;
 
-  const svgNS = "http://www.w3.org/2000/svg";
-  const wrap = parentDoc.createElement("div");
-  wrap.id = "wondoo-ambient-flags-bg";
-  wrap.setAttribute("aria-hidden", "true");
-
-  const svg = parentDoc.createElementNS(svgNS, "svg");
-  svg.setAttribute("viewBox", "0 0 1440 900");
-  svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
-  svg.style.width = "100%";
-  svg.style.height = "100%";
-
-  // Subtle mountain-ridge silhouette echoing the pass in the reference
-  const ridge = parentDoc.createElementNS(svgNS, "path");
-  ridge.setAttribute(
-    "d",
-    "M 0 360 L 180 235 L 330 290 L 540 120 L 730 250 L 960 155 L 1180 270 L 1440 190 L 1440 900 L 0 900 Z"
-  );
-  ridge.setAttribute("fill", "rgba(26, 56, 40, 0.05)");
-  svg.appendChild(ridge);
-
-  const palette = ["#1B43A8", "#F4F2EA", "#DF1F1F", "#0C762D", "#F4DC14"];
-  const lines = [
-    { startX: 460, startY: 130, endX: -120, endY: 880, ctrlX: 160, ctrlY: 460, dur: "10.5s", delay: "0s" },
-    { startX: 540, startY: 122, endX: 290,  endY: 910, ctrlX: 420, ctrlY: 500, dur: "12.0s", delay: "-2.4s" },
-    { startX: 615, startY: 145, endX: 740,  endY: 910, ctrlX: 690, ctrlY: 510, dur: "11.2s", delay: "-4.1s" },
-    { startX: 960, startY: 158, endX: 1260, endY: 900, ctrlX: 1120, ctrlY: 520, dur: "13.0s", delay: "-1.6s" },
-    { startX: 1030, startY: 170, endX: 1560, endY: 820, ctrlX: 1320, ctrlY: 470, dur: "9.8s", delay: "-5.2s" }
-  ];
-
-  function quadPt(t, p0, p1, p2) {
-    const inv = 1 - t;
-    return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
-  }
-
-  lines.forEach((line, lIdx) => {
-    const gLine = parentDoc.createElementNS(svgNS, "g");
-    gLine.setAttribute("class", "ambient-ribbon-group");
-    gLine.style.setProperty("--drift-dur", line.dur);
-    gLine.style.setProperty("--drift-delay", line.delay);
-
-    const cord = parentDoc.createElementNS(svgNS, "path");
-    cord.setAttribute(
-      "d",
-      `M ${line.startX} ${line.startY} Q ${line.ctrlX} ${line.ctrlY} ${line.endX} ${line.endY}`
-    );
-    cord.setAttribute("fill", "none");
-    cord.setAttribute("stroke", "rgba(90, 76, 60, 0.35)");
-    cord.setAttribute("stroke-width", "1.6");
-    gLine.appendChild(cord);
-
-    const flagsCount = 26;
-    for (let i = 0; i < flagsCount; i++) {
-      const t = i / (flagsCount - 1);
-      const x = quadPt(t, line.startX, line.ctrlX, line.endX);
-      const y = quadPt(t, line.startY, line.ctrlY, line.endY);
-      const scale = 0.45 + t * 0.95;
-      const color = palette[(i + lIdx) % palette.length];
-
-      const gFlag = parentDoc.createElementNS(svgNS, "g");
-      gFlag.setAttribute("class", "ambient-flag-cell");
-      gFlag.setAttribute("transform", `translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(2)})`);
-      gFlag.style.setProperty("--flutter-dur", `${(2.1 + (i % 5) * 0.32).toFixed(2)}s`);
-      gFlag.style.setProperty("--flutter-delay", `${(-i * 0.19 - lIdx * 0.4).toFixed(2)}s`);
-
-      const rect = parentDoc.createElementNS(svgNS, "rect");
-      rect.setAttribute("x", "-11");
-      rect.setAttribute("y", "0");
-      rect.setAttribute("width", "22");
-      rect.setAttribute("height", "28");
-      rect.setAttribute("rx", "1");
-      rect.setAttribute("fill", color);
-      rect.setAttribute("stroke", "rgba(26, 56, 40, 0.16)");
-      rect.setAttribute("stroke-width", "0.7");
-
-      gFlag.appendChild(rect);
-      gLine.appendChild(gFlag);
-    }
-
-    svg.appendChild(gLine);
-  });
-
-  wrap.appendChild(svg);
-  parentDoc.body.prepend(wrap);
-})();
-</script>
-"""
-components.html(ambient_flags_script, height=0)
 # ---------------------------------------------------------------------------
 # CONFIRMATION BANNER
 # ---------------------------------------------------------------------------
