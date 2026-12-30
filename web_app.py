@@ -1,6 +1,6 @@
 # ===========================================================================
 # WONDOO ALPINE STUDIO - PRIMARY APPLICATION SCRIPT
-# Version: v1.28-STABLE-BANNER-ANCHORED-PRAYER-FLAGS
+# Version: v1.29-HERO-SCRIM-AND-ANCHORED-PRAYER-FLAGS
 # ===========================================================================
 
 import os
@@ -186,20 +186,20 @@ def sanitize_image_url(url: str, fallback_url: str = DEFAULT_CARD_IMG) -> str:
         if file_id_match:
             file_id = file_id_match.group(1)
             return f"https://drive.google.com/thumbnail?id={file_id}&sz=w1200"
-            
+
     return url
 
 def resolve_asset_path(filename: str) -> str:
     base_name = os.path.splitext(filename)[0]
     candidate_dirs = [
-        "", 
-        "assets", 
-        "static", 
+        "",
+        "assets",
+        "static",
         os.path.join(os.path.dirname(__file__), "assets"),
         os.path.join(os.path.dirname(__file__), "static")
     ]
     candidate_exts = [".png", ".PNG", ".svg", ".SVG", ".jpg", ".jpeg", ".webp"]
-    
+
     for c_dir in candidate_dirs:
         direct_path = os.path.join(c_dir, filename) if c_dir else filename
         if os.path.isfile(direct_path):
@@ -518,13 +518,13 @@ def load_stays_raw_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
 def resolve_all_stays_for_itinerary(itinerary: TourItinerary) -> dict:
     all_sheet_stays = load_stays_raw_from_sheet(CATALOG_SHEET_ID)
     stay_days = [d for d in itinerary.days if getattr(d, "stay_location", None)] or (itinerary.days[:-1] if len(itinerary.days) > 1 else itinerary.days)
-    
+
     nights_map = {}
     for night_idx, day in enumerate(stay_days, start=1):
         target_loc = getattr(day, "stay_location", None) or day.place_name
         raw_words = re.split(r'[,/\s\-()]+', target_loc)
         clean_words = [w.strip().lower() for w in raw_words if len(w.strip()) >= 3]
-        
+
         matched_stays = []
         for s in all_sheet_stays:
             sheet_towns = [k.strip().lower() for k in s["town_keys"].split(",") if k.strip()]
@@ -536,7 +536,7 @@ def resolve_all_stays_for_itinerary(itinerary: TourItinerary) -> dict:
                     stay_entry["town"] = target_loc
                     stay_entry["status"] = "CONFIRMED_AVAILABLE"
                     matched_stays.append(stay_entry)
-        
+
         nights_map[night_idx] = {
             "day_num": day.day_number,
             "town": target_loc,
@@ -602,7 +602,6 @@ DEFAULT_FALLBACK_PACKAGES = [
 
 @st.cache_data(ttl=0, show_spinner=False)
 def load_itineraries_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
-    """Instantaneous loader parsing exact headers: title, duration, sector, elevation, image, highlights, default_prompt, predefined_plan_json"""
     resolved_id = CATALOG_SHEET_ID or sheet_id
     import time
     cache_buster = int(time.time())
@@ -617,7 +616,7 @@ def load_itineraries_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
             if resp.status_code == 200 and resp.text:
                 df = pd.read_csv(StringIO(resp.text))
                 df.columns = [str(col).strip().lower().replace(" ", "_") for col in df.columns]
-                
+
                 if "title" in df.columns:
                     itineraries = []
                     for _, row in df.iterrows():
@@ -626,10 +625,10 @@ def load_itineraries_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
                             continue
 
                         raw_img = (
-                            row.get("image") or 
-                            row.get("image_url") or 
-                            row.get("photo") or 
-                            row.get("cover_image") or 
+                            row.get("image") or
+                            row.get("image_url") or
+                            row.get("photo") or
+                            row.get("cover_image") or
                             ""
                         )
                         clean_img = sanitize_image_url(str(raw_img), fallback_url=DEFAULT_CARD_IMG)
@@ -656,7 +655,6 @@ def load_itineraries_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
 
 @st.cache_data(ttl=0, show_spinner=False)
 def load_packages_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
-    """Loads packages from the Google Sheet `Packages` tab and parses pipe-separated `type` badges."""
     resolved_id = CATALOG_SHEET_ID or sheet_id
     import time
     cache_buster = int(time.time())
@@ -716,7 +714,6 @@ def load_packages_from_sheet(sheet_id: str) -> List[Dict[str, Any]]:
 
     return DEFAULT_FALLBACK_PACKAGES
 
-# Pre-load instantly into session state for zero-wait UI response
 if "cached_live_itineraries" not in st.session_state:
     st.session_state.cached_live_itineraries = load_itineraries_from_sheet(CATALOG_SHEET_ID)
 
@@ -727,7 +724,6 @@ LIVE_ITINERARIES = st.session_state.cached_live_itineraries
 LIVE_PACKAGES = st.session_state.cached_live_packages
 
 def get_highlights_for_title(title: str) -> List[str]:
-    """Dynamically looks up highlights for a given itinerary title without mutating Pydantic models."""
     norm = title.lower().strip()
     for itin in LIVE_ITINERARIES:
         if itin["title"].lower().strip() == norm:
@@ -738,7 +734,6 @@ def get_highlights_for_title(title: str) -> List[str]:
     return ["Scenic Lookout", "Mountain Pass", "Local Culture"]
 
 def get_cover_image_for_title(title: str) -> str:
-    """Fetches cover image from LIVE_ITINERARIES for a given tour title."""
     norm = title.lower().strip()
     for itin in LIVE_ITINERARIES:
         if itin["title"].lower().strip() == norm:
@@ -749,7 +744,6 @@ def get_cover_image_for_title(title: str) -> str:
     return DEFAULT_CARD_IMG
 
 def get_elevation_for_title(title: str) -> str:
-    """Dynamically looks up elevation from LIVE_ITINERARIES without mutating Pydantic models."""
     norm = title.lower().strip()
     for itin in LIVE_ITINERARIES:
         if itin["title"].lower().strip() == norm:
@@ -760,7 +754,6 @@ def get_elevation_for_title(title: str) -> str:
     return "Scenic Elevation"
 
 def get_or_generate_itinerary(itin_dict: dict, requested_days: int = None) -> TourItinerary:
-    """Builds TourItinerary from sheet data, preserving predefined_plan_json days & extra fields."""
     title_key = str(itin_dict.get("title", "Expedition")).strip()
     predefined_json = itin_dict.get("predefined_plan_json")
 
@@ -794,7 +787,6 @@ def get_or_generate_itinerary(itin_dict: dict, requested_days: int = None) -> To
         except Exception as e:
             print(f"Error parsing predefined_plan_json for {title_key}: {e}")
 
-    # Build day-by-day plan directly from the sheet row's duration, sector, elevation, highlights & default_prompt
     duration_str = itin_dict.get("duration", "4 Days")
     num_days_match = re.search(r"(\d+)", duration_str)
     total_days = int(num_days_match.group(1)) if num_days_match else 4
@@ -864,9 +856,9 @@ def get_route_from_sheet_or_ai(query: str, requested_days: int = None) -> TourIt
     norm_query = query.lower().strip()
     sheet_titles = [itin["title"] for itin in LIVE_ITINERARIES]
     title_to_itin = {itin["title"].lower(): itin for itin in LIVE_ITINERARIES}
-    
+
     matched_titles = difflib.get_close_matches(norm_query, [t.lower() for t in sheet_titles], n=1, cutoff=0.35)
-    
+
     if matched_titles:
         matched_itin = title_to_itin.get(matched_titles[0])
         if matched_itin:
@@ -877,7 +869,7 @@ def get_route_from_sheet_or_ai(query: str, requested_days: int = None) -> TourIt
                     prompt = f"Create a detailed, authentic structured tour itinerary for: '{matched_itin['title']}' with a strict duration of exactly {requested_days} Days."
                     return generate_itinerary_content(prompt)
             return get_or_generate_itinerary(matched_itin)
-            
+
     clean_terms = [w.strip() for w in re.split(r'[,/\s\-()]+', norm_query) if len(w.strip()) >= 3]
     best_match = None
     max_matches = 0
@@ -887,7 +879,7 @@ def get_route_from_sheet_or_ai(query: str, requested_days: int = None) -> TourIt
         if matches > max_matches:
             max_matches = matches
             best_match = itin
-            
+
     if best_match and max_matches > 0:
         if not requested_days:
             return get_or_generate_itinerary(best_match)
@@ -902,7 +894,7 @@ def compute_transparent_budget(data: TourItinerary) -> dict:
     num_heads = int(st.session_state.get("num_travelers", 4))
     num_rooms = max(1, (num_heads + 1) // 2)
     total_days = len(data.days)
-    
+
     cab_choice = st.session_state.get("selected_cab", "Include Dedicated Cab (Innova/Scorpio)")
     if "Innova" in cab_choice:
         cab_daily_rate = 3800
@@ -914,7 +906,7 @@ def compute_transparent_budget(data: TourItinerary) -> dict:
 
     tier_supplement = ROOM_TIER_PREMIUM_MAP.get(st.session_state.get("selected_room_tier", "Standard Room"), 0)
     nights_data = resolve_all_stays_for_itinerary(data)
-    
+
     if not st.session_state.get("selected_stays"):
         st.session_state.selected_stays = {}
         for night_idx, n_info in nights_data.items():
@@ -941,7 +933,7 @@ def compute_transparent_budget(data: TourItinerary) -> dict:
             night_fare = (base_price + tier_supplement) * num_rooms
         else:
             night_fare = (base_price + (tier_supplement / 2.0)) * num_heads
-        
+
         total_stays_cost += night_fare
 
     grand_total = total_cab_cost + total_stays_cost
@@ -1044,7 +1036,7 @@ def open_package_booking_dialog(itinerary: TourItinerary, matched_stays: list, s
                 st.error(msg)
 
     calc_cab_mode = "Include Dedicated Cab" if "Include Dedicated" in cab_choice else ("Include Bolero 4x4" if "Bolero" in cab_choice else "Self Transit")
-    
+
     room_supplement = ROOM_TIER_PREMIUM_MAP.get(chosen_tier, 0)
     adjusted_stays_for_calc = []
     for s in matched_stays:
@@ -1256,10 +1248,12 @@ header[data-testid="stHeader"] {
   border-radius: 24px !important;
   padding: 8px 12px 8px 14px !important;
   box-shadow: 0 4px 20px rgba(26, 56, 40, 0.05) !important;
-  margin-bottom: 0px !important;
+  margin-bottom: 6px !important;
   width: 100% !important;
   box-sizing: border-box !important;
   gap: 8px !important;
+  position: relative !important;
+  z-index: 4 !important;
 }
 
 .brand-section {
@@ -1361,22 +1355,40 @@ header[data-testid="stHeader"] {
 
 /* HERO SCENE */
 .hero-illustrated-scene {
-  position: relative;
+  position: relative !important;
+  z-index: 1 !important;
   border-radius: 28px;
   overflow: hidden;
-  background-position: center center !important;
+  background-position: center 45% !important;
   background-repeat: no-repeat !important;
   background-size: cover !important;
-  padding: 30px 36px 32px 36px;
+  padding: 32px 36px 34px 36px;
+  margin-top: -28px !important;
   margin-bottom: 18px;
-  box-shadow: 0 10px 30px rgba(26, 56, 40, 0.05);
-  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 10px 30px rgba(26, 56, 40, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+}
+
+/* Soft ivory-sage left-to-right scrim behind the text only */
+.hero-illustrated-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(247, 249, 246, 0.90) 0%,
+    rgba(247, 249, 246, 0.78) 38%,
+    rgba(247, 249, 246, 0.28) 62%,
+    rgba(247, 249, 246, 0.00) 80%
+  );
+  pointer-events: none;
+  z-index: 1;
 }
 
 .hero-scene-content {
   position: relative;
   z-index: 2;
-  max-width: 620px;
+  max-width: 560px;
 }
 
 .hero-headline-serif {
@@ -1384,21 +1396,23 @@ header[data-testid="stHeader"] {
   font-size: 2.75rem;
   line-height: 1.12;
   font-weight: 700;
-  color: #1A3828;
+  color: #132B1E;
   letter-spacing: -0.6px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+  text-shadow: 0 1px 12px rgba(255, 255, 255, 0.85);
 }
 
 .hero-headline-serif span {
-  color: #2E5E3F;
+  color: #1F5C3A;
 }
 
 .hero-subline-sans {
   font-size: 14px;
-  color: #244737;
+  color: #1D3B2B;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.48;
   margin-bottom: 0px;
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.9);
 }
 
 /* --------------------------------------------------------------------------
@@ -1528,30 +1542,6 @@ div[data-testid="stForm"] button:hover {
 @keyframes cursor-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
-}
-
-.typing-cursor-container {
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
-  font-size: 14.5px !important;
-  font-weight: 600 !important;
-  color: #4A6E57 !important;
-  display: flex !important;
-  align-items: center !important;
-  position: absolute !important;
-  pointer-events: none !important;
-  left: 38px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-  z-index: 1 !important;
-}
-
-.cursor-bar {
-  display: inline-block !important;
-  width: 2px !important;
-  height: 16px !important;
-  background-color: #244E37 !important;
-  margin-left: 2px !important;
-  animation: cursor-blink 0.8s infinite !important;
 }
 
 /* LIVE CIRCUIT FEED CARD LINKS */
@@ -1795,6 +1785,7 @@ button[data-testid="stTab"][aria-selected="true"] {
   border-bottom: 2.5px solid #244E37 !important;
   font-weight: 800 !important;
 }
+
 /* --- THEMED BUTTON OVERRIDES FOR #244E37 DEEP FOREST GREEN --- */
 div.stButton > button,
 button[kind="primary"],
@@ -1820,6 +1811,7 @@ div.stButton > button span,
 div.stButton > button div {
   color: #FFFFFF !important;
 }
+
 /* --- FIX RADIO BUTTON LABEL VISIBILITY --- */
 div[data-testid="stRadio"] label,
 div[data-testid="stRadio"] label p,
@@ -1830,6 +1822,7 @@ div[data-testid="stRadio"] label div {
   font-weight: 700 !important;
   font-size: 14px !important;
 }
+
 /* --- HIGH-CONTRAST CHAT MESSAGES ON ALPINE AI CONCIERGE --- */
 [data-testid="stChatMessage"] {
   background-color: #FFFFFF !important;
@@ -1851,6 +1844,7 @@ div[data-testid="stRadio"] label div {
   color: #1A3828 !important;
   opacity: 1 !important;
 }
+
 /* --- DIALOG MODAL SURFACE, TABS, ALERTS & BUTTON CONTRAST --- */
 div[data-testid="stDialog"],
 div[data-testid="stDialog"] > div,
@@ -1883,7 +1877,6 @@ div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] * {
   opacity: 1 !important;
 }
 
-/* Dialog tabs (active & inactive) */
 div[data-testid="stDialog"] button[data-baseweb="tab"],
 div[data-testid="stDialog"] button[data-baseweb="tab"] *,
 div[role="dialog"] button[data-baseweb="tab"],
@@ -1892,7 +1885,6 @@ div[role="dialog"] button[data-baseweb="tab"] * {
   opacity: 1 !important;
 }
 
-/* Streamlit info / error / warning alerts inside & outside dialog */
 div[data-testid="stAlert"],
 div[data-testid="stAlert"] > div,
 div[data-testid="stAlert"] p,
@@ -1903,7 +1895,6 @@ div[data-testid="stAlert"] strong {
   opacity: 1 !important;
 }
 
-/* Ensure primary buttons in dialog keep crisp white text on #244E37 */
 div[data-testid="stDialog"] div.stButton > button,
 div[data-testid="stDialog"] div.stButton > button * {
   background-color: #244E37 !important;
@@ -2092,103 +2083,34 @@ div[data-testid="stDialog"] div.stButton > button * {
     height: 190px;
   }
 }
-.unified-top-bar {
-  margin-bottom: 6px !important;
-}
-/* --- ANCHOR PRAYER FLAG GARLAND FLUSH TO UPPER BANNER --- */
-/* --- PULL PRAYER FLAG GARLAND FLUSH TO UPPER BANNER --- */
+
+/* --- REMOVE PANO STRIP GAP & PULL HERO UP INTO IT --- */
 .prayer-iframe-anchor {
+  display: none !important;
   height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
 }
-/* Collapse dead vertical space left by the prayer-flag iframe */
+
 div[data-testid="stVerticalBlock"] > div:has(.prayer-iframe-anchor) + div,
 .prayer-iframe-anchor + div[data-testid="stElementContainer"] {
-  height: 78px !important;
-  min-height: 78px !important;
-  max-height: 78px !important;
+  height: 76px !important;
+  min-height: 76px !important;
+  max-height: 76px !important;
+  margin: -10px 0 -38px 0 !important;
+  padding: 0 !important;
   overflow: visible !important;
-  margin-bottom: -14px !important;
 }
 
 div[data-testid="stVerticalBlock"] > div:has(.prayer-iframe-anchor) + div iframe,
 .prayer-iframe-anchor + div[data-testid="stElementContainer"] iframe {
   height: 86px !important;
   min-height: 86px !important;
-  margin-top: -29px !important;
+  max-height: 86px !important;
+  margin-top: -24px !important;
+  background: transparent !important;
   position: relative !important;
-  z-index: 2 !important;
-}
-/* --- AMBIENT RIDGE-LINE PRAYER FLAG SWIRL BACKDROP --- */
-#wondoo-ambient-flags-bg {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  pointer-events: none !important;
-  z-index: 0 !important;
-  overflow: hidden !important;
-  opacity: 0.24 !important;
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.12) 0%,
-    rgba(0, 0, 0, 0.72) 26%,
-    rgba(0, 0, 0, 0.92) 68%,
-    rgba(0, 0, 0, 0.35) 100%
-  );
-  mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.12) 0%,
-    rgba(0, 0, 0, 0.72) 26%,
-    rgba(0, 0, 0, 0.92) 68%,
-    rgba(0, 0, 0, 0.35) 100%
-  );
-}
-
-.block-container,
-.unified-top-bar,
-.hero-illustrated-scene,
-.promo-single-stage,
-.story-chapter-card,
-[data-testid="stChatMessage"],
-div[data-testid="stForm"] {
-  position: relative;
-  z-index: 2;
-}
-
-.ambient-ribbon-group {
-  transform-box: fill-box;
-  transform-origin: 12% 18%;
-  animation: ridgeWindDrift var(--drift-dur, 11s) ease-in-out infinite;
-  animation-delay: var(--drift-delay, 0s);
-}
-
-.ambient-flag-cell {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: ambientFlagFlutter var(--flutter-dur, 2.8s) ease-in-out infinite;
-  animation-delay: var(--flutter-delay, 0s);
-}
-
-@keyframes ridgeWindDrift {
-  0%   { transform: translate3d(0px, 0px, 0) rotate(-0.8deg); }
-  50%  { transform: translate3d(18px, 10px, 0) rotate(1.4deg); }
-  100% { transform: translate3d(0px, 0px, 0) rotate(-0.8deg); }
-}
-
-@keyframes ambientFlagFlutter {
-  0%   { transform: skewY(-5deg) scaleX(1); }
-  35%  { transform: skewY(9deg) scaleX(0.84); }
-  70%  { transform: skewY(-7deg) scaleX(1.06); }
-  100% { transform: skewY(-5deg) scaleX(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ambient-ribbon-group,
-  .ambient-flag-cell {
-    animation: none !important;
-  }
+  z-index: 3 !important;
 }
 </style>""",
     unsafe_allow_html=True,
@@ -2233,15 +2155,20 @@ prayer_garland_html = """<!DOCTYPE html>
     overflow: hidden;
   }
   .prayer-garland-container {
+    position: relative;
     width: 100%;
+    height: 86px;
     display: flex;
     justify-content: center;
-    align-items: center;
-    padding: 0 6px 4px 6px;
+    align-items: flex-start;
+    padding: 0 6px 2px 6px;
     box-sizing: border-box;
     cursor: pointer;
+    overflow: hidden;
   }
   .prayer-garland-svg {
+    position: relative;
+    z-index: 2;
     width: 100%;
     max-width: 720px;
     height: auto;
@@ -2253,21 +2180,10 @@ prayer_garland_html = """<!DOCTYPE html>
     transform-origin: 50% 0%;
     will-change: transform;
   }
-  .tilt-hint {
-    position: fixed;
-    right: 10px;
-    bottom: 2px;
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 9px;
-    font-weight: 700;
-    color: rgba(36, 78, 55, 0.55);
-    pointer-events: none;
-    user-select: none;
-  }
 </style>
 </head>
 <body>
-<div id="garland-touch" class="prayer-garland-container" title="Tap on iOS to enable phone-tilt swirl">
+<div id="garland-touch" class="prayer-garland-container">
   <svg id="wondoo-garland-svg" class="prayer-garland-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 116" width="100%" height="116" role="img" aria-label="Om Mani Padme Hum prayer flags">
     <defs>
       <filter id="garland-fabric" x="0%" y="0%" width="100%" height="100%">
@@ -2308,12 +2224,10 @@ prayer_garland_html = """<!DOCTYPE html>
 
     <g id="flags-layer"></g>
   </svg>
-  <span id="tilt-hint" class="tilt-hint"></span>
 </div>
 <script>
 (function() {
   const layer = document.getElementById("flags-layer");
-  const hint = document.getElementById("tilt-hint");
   const touchArea = document.getElementById("garland-touch");
   if (!layer || layer.dataset.built === "true") return;
   layer.dataset.built = "true";
@@ -2398,9 +2312,8 @@ prayer_garland_html = """<!DOCTYPE html>
     });
   }
 
-  // Phone tilt state (smoothed)
-  let targetGamma = 0; // left/right tilt (-45..45)
-  let targetBeta = 0;  // forward/back tilt delta (-30..30)
+  let targetGamma = 0;
+  let targetBeta = 0;
   let gamma = 0;
   let beta = 0;
   let sensorActive = false;
@@ -2408,11 +2321,8 @@ prayer_garland_html = """<!DOCTYPE html>
   function onOrientation(e) {
     if (e.gamma === null && e.beta === null) return;
     sensorActive = true;
-    const rawG = Math.max(-45, Math.min(45, e.gamma || 0));
-    const rawB = Math.max(-35, Math.min(35, (e.beta || 45) - 45));
-    targetGamma = rawG;
-    targetBeta = rawB;
-    if (hint) hint.textContent = "";
+    targetGamma = Math.max(-45, Math.min(45, e.gamma || 0));
+    targetBeta = Math.max(-35, Math.min(35, (e.beta || 45) - 45));
   }
 
   function enableMotion() {
@@ -2422,7 +2332,6 @@ prayer_garland_html = """<!DOCTYPE html>
         .then(res => {
           if (res === "granted") {
             window.addEventListener("deviceorientation", onOrientation, true);
-            if (hint) hint.textContent = "";
           }
         })
         .catch(() => {});
@@ -2433,13 +2342,11 @@ prayer_garland_html = """<!DOCTYPE html>
 
   if (typeof DeviceOrientationEvent !== "undefined" &&
       typeof DeviceOrientationEvent.requestPermission === "function") {
-    if (hint) hint.textContent = "Tap flags for tilt";
     touchArea.addEventListener("click", enableMotion, { once: true });
   } else {
     enableMotion();
   }
 
-  // Desktop mouse fallback so you can preview the stronger swirl right away
   window.addEventListener("mousemove", (e) => {
     if (sensorActive) return;
     const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
@@ -2453,7 +2360,7 @@ prayer_garland_html = """<!DOCTYPE html>
     gamma += (targetGamma - gamma) * 0.08;
     beta += (targetBeta - beta) * 0.08;
 
-    const tiltSwing = -gamma * 0.42;     // left/right pendulum swing
+    const tiltSwing = -gamma * 0.42;
     const tiltGust = Math.abs(gamma) * 0.008 + Math.abs(beta) * 0.006;
 
     for (let i = 0; i < flagNodes.length; i++) {
@@ -2461,7 +2368,6 @@ prayer_garland_html = """<!DOCTYPE html>
       const wave = Math.sin(tSec * f.speed + f.phase);
       const flutter = Math.cos(tSec * (f.speed * 1.35) + f.phase);
 
-      // Stronger baseline breeze + phone tilt swing
       const rot = f.baseRot + wave * (5.8 + tiltGust * 10) + tiltSwing * (0.8 + (i % 3) * 0.12);
       const skew = flutter * (3.6 + tiltGust * 6) + gamma * 0.18;
       const sx = Math.max(0.76, Math.min(1.08, 1 + wave * (0.09 + tiltGust) - Math.abs(gamma) * 0.002));
@@ -2479,7 +2385,7 @@ prayer_garland_html = """<!DOCTYPE html>
 </body>
 </html>
 """
-components.html(prayer_garland_html, height=104, scrolling=False)
+components.html(prayer_garland_html, height=86, scrolling=False)
 
 # ---------------------------------------------------------------------------
 # CONFIRMATION BANNER
@@ -2819,7 +2725,6 @@ elif not st.session_state.get("itinerary_data"):
         st.session_state.active_view = "ai_concierge"
         st.rerun()
 
-    # Animated typing & omitting cursor effect overlay script
     typing_cursor_html = """
     <script>
     (function() {
@@ -2829,18 +2734,18 @@ elif not st.session_state.get("itinerary_data"):
             "Explore Darjeeling tea estates & sunrise points...",
             "Design a custom mountain escape..."
         ];
-        
+
         let pIdx = 0;
         let charIdx = 0;
         let isDeleting = false;
-        
+
         function initTyping() {
             const container = window.parent.document.querySelector("div[data-testid='stForm']");
             if (!container) {
                 setTimeout(initTyping, 300);
                 return;
             }
-            
+
             const inputEl = container.querySelector("input[aria-label='home_search_bar_input']");
             const submitBtn = container.querySelector("button");
 
@@ -2856,30 +2761,30 @@ elif not st.session_state.get("itinerary_data"):
             }
 
             if (window.parent.document.getElementById("alpine-typing-overlay")) return;
-            
+
             const overlay = window.parent.document.createElement("div");
             overlay.id = "alpine-typing-overlay";
             overlay.style.cssText = "position:absolute; left:48px; top:50%; transform:translateY(-50%); pointer-events:none; font-family:'Plus Jakarta Sans',sans-serif; font-size:14.5px; font-weight:600; color:#4A6E57; z-index:10; display:flex; align-items:center;";
-            
+
             const textSpan = window.parent.document.createElement("span");
             textSpan.id = "alpine-typing-text";
-            
+
             const cursorSpan = window.parent.document.createElement("span");
             cursorSpan.style.cssText = "display:inline-block; width:2px; height:16px; background-color:#244E37; margin-left:2px; animation:cursor-blink 0.8s infinite;";
-            
+
             overlay.appendChild(textSpan);
             overlay.appendChild(cursorSpan);
             container.appendChild(overlay);
-            
+
             function typeLoop() {
                 if (!textSpan || !inputEl) return;
-                
+
                 if (inputEl.value.length > 0) {
                     overlay.style.display = "none";
                 } else {
                     overlay.style.display = "flex";
                 }
-                
+
                 const current = phrases[pIdx];
                 if (isDeleting) {
                     textSpan.textContent = current.substring(0, charIdx - 1);
@@ -2888,7 +2793,7 @@ elif not st.session_state.get("itinerary_data"):
                     textSpan.textContent = current.substring(0, charIdx + 1);
                     charIdx++;
                 }
-                
+
                 let speed = isDeleting ? 35 : 75;
                 if (!isDeleting && charIdx === current.length) {
                     speed = 2200;
@@ -2964,9 +2869,6 @@ elif not st.session_state.get("itinerary_data"):
     </div>
     """, unsafe_allow_html=True)
 
-    # ---------------------------------------------------------------------------
-    # SINGLE AUTO-ROTATING PROMO BANNER (CLICKABLE DIRECTLY ON BANNER)
-    # ---------------------------------------------------------------------------
     slides_html = ""
     for p_idx, b in enumerate(PROMO_BANNERS):
         b_img = sanitize_image_url(b.get("image"), fallback_url=DEFAULT_CARD_IMG)
@@ -3034,9 +2936,6 @@ elif not st.session_state.get("itinerary_data"):
                 st.session_state.itinerary_data = plan
                 st.rerun()
 
-    # ---------------------------------------------------------------------------
-    # SCROLLABLE HOMESTAYS & HOTELS BY CITY / TOWN
-    # ---------------------------------------------------------------------------
     all_home_stays = load_stays_raw_from_sheet(CATALOG_SHEET_ID)
 
     town_set = []
@@ -3190,7 +3089,6 @@ else:
     coords = get_coords_for_place(primary_spot)
     weather_data = fetch_live_weather(coords[0], coords[1])
 
-    # Dynamically fetch highlights & cover image without mutating Pydantic model
     highlights_list = get_highlights_for_title(data.tour_title)
     highlights_display = ", ".join(highlights_list) if highlights_list else "Scenic Exploration & Local Landmarks"
     tour_cover_img = get_cover_image_for_title(data.tour_title)
@@ -3230,7 +3128,6 @@ else:
         tour_elevation = getattr(data, "elevation", None) or get_elevation_for_title(data.tour_title)
         tour_extras_map = st.session_state.get("day_extras_cache", {}).get(data.tour_title, {})
 
-        # 1. Horizontal Elevation & Pacing Step Bar
         step_nodes_html = ""
         for idx, day in enumerate(data.days):
             d_num = getattr(day, "day_number", idx + 1)
@@ -3244,7 +3141,6 @@ else:
             )
         st.markdown(f'<div class="itin-step-bar">{step_nodes_html}</div>', unsafe_allow_html=True)
 
-        # 2. Story-Arc Chapter Cards with Vertical Route Timeline
         for idx, day in enumerate(data.days):
             day_num = getattr(day, "day_number", idx + 1)
             d_extra = tour_extras_map.get(day_num, {})
@@ -3332,14 +3228,14 @@ else:
             st.rerun()
 
         nights_data = resolve_all_stays_for_itinerary(data)
-        
+
         if "selected_stays" not in st.session_state:
             st.session_state.selected_stays = {}
 
         for night_idx, n_info in nights_data.items():
             st.markdown(f"### Night {night_idx} — {n_info['town']}")
             available_stays = n_info["stays"]
-            
+
             if available_stays:
                 cards_html = """
                 <style>
@@ -3407,7 +3303,7 @@ else:
                 </style>
                 <div class="stay-carousel-container">
                 """
-                
+
                 for s in available_stays:
                     s_name = s.get('stay_name', 'Boutique Lodge')
                     s_img = sanitize_image_url(s.get('image'), fallback_url=DEFAULT_CARD_IMG)
@@ -3416,7 +3312,7 @@ else:
                     s_rate = s.get('rating', '4.8 ★')
                     s_price = s.get('price_bracket', '2000')
                     s_ptype = s.get('pricing_type', 'Per Head')
-                    
+
                     cards_html += f"""
                     <div class="stay-card-item">
                         <img src="{s_img}" class="stay-card-img" alt="{s_name}" />
@@ -3430,11 +3326,9 @@ else:
                     </div>
                     """
                 cards_html += '</div>'
-                
-                # Render clean isolated HTML component
+
                 components.html(cards_html, height=240, scrolling=False)
 
-                # Selection dropdown below the carousel
                 stay_names = [s['stay_name'] for s in available_stays]
                 current_selected = st.session_state.selected_stays.get(night_idx, available_stays[0])
                 curr_idx = 0
@@ -3454,7 +3348,7 @@ else:
                     if s['stay_name'] == chosen_name:
                         st.session_state.selected_stays[night_idx] = s
                         break
-                
+
                 active_stay = st.session_state.selected_stays.get(night_idx, available_stays[0])
                 with st.expander(f"ℹ️ About {active_stay['stay_name']} & Amenities"):
                     st.markdown(f"""
@@ -3472,5 +3366,5 @@ else:
         flat_matched_stays = []
         for n_info in nights_dict.values():
             flat_matched_stays.extend(n_info["stays"])
-        
+
         open_package_booking_dialog(data, flat_matched_stays)
