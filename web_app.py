@@ -2107,7 +2107,7 @@ div[data-testid="stVerticalBlock"] > div:has(.prayer-iframe-anchor) + div iframe
   height: 86px !important;
   min-height: 86px !important;
   max-height: 86px !important;
-  margin-top: -24px !important;
+  margin-top: -20px !important;
   background: transparent !important;
   position: relative !important;
   z-index: 3 !important;
